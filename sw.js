@@ -6,7 +6,7 @@
    /api/* и /admin не кэшируются. Предкэш — пофайлово: отсутствующие
    (например, final_* в публичной сборке) не роняют установку. */
 'use strict';
-const CACHE_VERSION = 'atl-pub-202611251817';
+const CACHE_VERSION = 'atl-pub-202612021332';
 const SHELL = [
   './index.html',
   './manifest.webmanifest',
