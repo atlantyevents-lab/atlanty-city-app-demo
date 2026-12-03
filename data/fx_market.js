@@ -1,4 +1,4 @@
-/* Дополнения экспонентов, партнёров и предложений Маркетплейса. Владелец S4a. Расширяет window.FIX (Object.assign). Схемы — design/04_REBUILD_V3.md, часть 5.
+/* Дополнения экспонентов, партнёров и предложений КипяТОЛКа. Владелец S4a. Расширяет window.FIX (Object.assign). Схемы — design/04_REBUILD_V3.md, часть 5.
    Существующие поля EXHIBITORS, KIPATALK, PARTNERS, OFFERS, MY_OFFERS, STAND_ROUTE не меняются: всё новое лежит в отдельных объектах
    и связывается по идентификаторам (ex01…ex12, k1…k6, o1…o5). Все люди и компании вымышленные, сайты вида example-имя.ru.
    Что добавлено:
@@ -11,7 +11,7 @@
      OFFERS_EXT[oId]   — предложения H6: вид, куда ведёт кнопка.
    Помощники: exExt, exOnSite, exAwayUntil, standOf, standCenter, rankExhibitors.
 
-   ЕДИНЫЙ СЛОВАРЬ Маркетплейса (S4a); слово «на площадке» имеет ровно один смысл — платное размещение
+   ЕДИНЫЙ СЛОВАРЬ КипяТОЛКа (S4a); слово «на площадке» имеет ровно один смысл — платное размещение
    (FR-PATH-06, AC-PATH-06, FR-SRCH-07, AC-SRCH-07, FR-EXPO-12; так же в B.js, N.js, A.js):
      платное размещение ........... метка «на площадке» (tag 'fill') у экспонентов пакетов «Экспо+» и «Премиум» рядом с тегом пакета;
                                    у пакета «Экспо» метки нет; приоритет выдачи внутри группы (D-39, FR-EXPO-12);
@@ -136,7 +136,7 @@
     { n: 3, name: 'Зона 3', x: 0, y: 158, w: 330, h: 82 }
   ];
   var EXPO_AREAS = [
-    { id: 'kt', name: 'КипяTALK', note: 'круглые столы и воркшопы', x: 0, y: 248, w: 196, h: 58 },
+    { id: 'kt', name: 'КипяТОЛК', note: 'круглые столы и воркшопы', x: 0, y: 248, w: 196, h: 58 },
     { id: 'mt', name: 'Зона митапов', note: 'по записи', x: 204, y: 248, w: 126, h: 58 }
   ];
   var EXPO_ENTRY = { x: 0, y: 314, w: 124, h: 32, cx: 62, cy: 330 };
@@ -160,15 +160,17 @@
 
   var PACK_RANK = { 'Премиум': 0, 'Экспо+': 1, 'Экспо': 2 };
 
-  /* упорядочивание выдачи: сначала совпавшие с запросом и целями человека, внутри группы пакет (D-39, FR-EXPO-12) */
+  /* упорядочивание выдачи: сначала совпавшие с запросом и целями человека, внутри группы пакет (D-39, FR-EXPO-12).
+     v4: запрос — taskNow.task (id задачи словаря), цели — goalsYear[].task; у экспонента tasks — массив id задач. */
   function rankExhibitors(list, me) {
-    var req = me && me.requestTask;
-    var domains = (me && me.domains) || [];
-    var tasks = [];
-    ((FIX.TAXO && FIX.TAXO.DOMAINS) || []).forEach(function (d) {
-      if (domains.indexOf(d.code) >= 0 && d.code !== 'G6') { d.tasks.forEach(function (t) { if (tasks.indexOf(t) < 0) { tasks.push(t); } }); }
-    });
-    function group(e) { return e.cluster === req ? 0 : (tasks.indexOf(e.cluster) >= 0 ? 1 : 2); }
+    var req = me && me.taskNow && me.taskNow.task;
+    var tasks = ((me && me.goalsYear) || []).map(function (g) { return g && g.task; }).filter(Boolean);
+    if (req && tasks.indexOf(req) < 0) { tasks.unshift(req); }
+    function group(e) {
+      var et = e.tasks || [];
+      if (req && et.indexOf(req) >= 0) { return 0; }
+      return et.some(function (t) { return tasks.indexOf(t) >= 0; }) ? 1 : 2;
+    }
     return list.slice().sort(function (a, b) {
       var ga = group(a), gb = group(b);
       if (ga !== gb) { return ga - gb; }
@@ -180,7 +182,7 @@
 
   /* ---------- партнёры (K1–K4): связи и условия предложений ---------- */
   /* link: куда ведёт «связано с» (экспонент или компания участника); person — контактное лицо (человек из PEOPLE или текст);
-     place — где найти партнёра на Экспо и переход на карту; sessions — только то, что есть в данных (КипяTALK экспонента);
+     place — где найти партнёра на Экспо и переход на карту; sessions — только то, что есть в данных (КипяТОЛК экспонента);
      offers[i] — условия i-го предложения из PARTNERS[].offers: тип по FR-PART-03 (бонус, скидка, демо, материал, приглашение на встречу),
      срок, лимит, призыв к действию (получить, записаться, запросить встречу). */
   function off(type, until, limit, cta) { return { type: type, until: until, limit: limit, cta: cta }; }
@@ -220,7 +222,15 @@
     o5: { type: 'приглашение', go: 'E1', label: 'На карте' }
   };
 
+  /* подотрасль экспонентов (id подотраслей FIX.DICT.SPHERES) для фильтра «Сфера и подотрасль» каталога КипяТОЛК (волна 3, C1) */
+  var EXH_SPHERE = {
+    ex01: 'sp_it.razrabotka', ex02: 'sp_it.razrabotka', ex03: 'sp_finansy.lizing', ex04: 'sp_uslugi_b2b.agentstva',
+    ex05: 'sp_uslugi_b2b.podbor', ex06: 'sp_it.ii_dannye', ex07: 'sp_finansy.lizing', ex08: 'sp_energetika.energoeffektivnost',
+    ex09: 'sp_zdravoohranenie.kliniki', ex10: 'sp_obrazovanie.biznes_obrazovanie', ex11: 'sp_transport.kurerskaya', ex12: 'sp_uslugi_b2b.yuristy'
+  };
+
   Object.assign(FIX, {
+    EXH_SPHERE: EXH_SPHERE,
     EXPO_HOURS: EXPO_HOURS,
     EXH_EXT: EXH_EXT,
     EXPO_ZONES: EXPO_ZONES,

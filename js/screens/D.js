@@ -104,11 +104,26 @@
   });
 
   /* ---------- D1 Менторские ---------- */
-  function mentorRows() {
-    const f = P.pf(), day = f.day;
+  /* окна менторов — содержимое зоны «Менторская» КипяТОЛК: фильтр «Зал и зона» применяется к ней
+     (выбраны другие зоны — окон нет; выбрана «Менторская» — есть), «Время суток» — по началу окна.
+     f — объект фильтра (по умолчанию pf()); нужен листу фильтров для живого счётчика. */
+  const inDaypartWin = (time, ids) => {
+    if (!ids || !ids.length) { return true; }
+    const m = tmin(time);
+    return ids.some(id => {
+      const d = (((F.dict || {}).DAYPARTS) || []).filter(x => x.id === id)[0];
+      return d && m >= tmin(d.from) && m < tmin(d.to);
+    });
+  };
+  function mentorRows(f) {
+    f = f || P.pf();
+    const day = f.day, zones = f.zones || [];
+    if (zones.length && zones.indexOf('mentor') < 0) { return []; }
     return F.MENTORS.map(m => {
       const sp = F.speaker(m.id);
-      let slots = P.mentorFilterOk(m.id, false) ? F.mentorSlots(m.id).filter(w => !P.isPastWin(w) && (day === 'all' || w.day === day)) : [];
+      let slots = P.mentorFilterOk(m.id, false, f)
+        ? F.mentorSlots(m.id).filter(w => !P.isPastWin(w) && (day === 'all' || w.day === day) && inDaypartWin(w.time, f.dayparts))
+        : [];
       if (f.booked) { slots = slots.filter(w => mentorBooked(m.id, w.day, w.time)); }
       return { m: m, sp: sp, slots: slots };
     }).filter(x => x.slots.length);
@@ -125,9 +140,9 @@
       ac: ['AC-BOOK-05', 'AC-BOOK-06'],
       what: [
         'Сегмент «Менторские» в Программе: менторы карточками (спикеры с окнами), окна по 30 минут в Магнолии по дням, статусы «свободно», «занято», «вы записаны»; окно с пересечением помечено значком.',
-        'Те же день, поиск и фильтры, что в списке и сетке (залы, спикеры, рычаги, метка «Бизнес», «С записью», «Доступно мне»); «Формат», «Практики» и «Только избранное» к менторским не относятся, об этом сказано на экране.',
+        'Те же день, поиск и фильтры, что в списке и сетке (залы, спикеры, задачи, метка «Бизнес», «С записью», «Доступно мне»); «Формат», «Практики» и «Только избранное» к менторским не относятся, об этом сказано на экране.',
         'Выбор окна открывает нижнюю панель: «Записаться» (лист подтверждения с пересечениями и временем на переход) и «+ Путь» (тип mentor, день и время окна); при пересечении кнопка неактивна, рядом «Мои записи».',
-        'Менторские гостиные назначаются в программе и записываются из карточки спикера (C5); круглые столы и воркшопы — только в разделе «КипяTALK» Маркетплейса (H5).'
+        'Менторские гостиные назначаются в программе и записываются из карточки спикера (C5); круглые столы и воркшопы — только в разделе «КипяТОЛК» КипяТОЛКа (H5).'
       ],
       rules: [
         'Запись на менторские и экспертные гостиные закрыта для Оптимума, доступна Бизнесу и Первому классу (D-26); экран D4 показывает вид для Оптимума.',
@@ -163,8 +178,8 @@
           chips + '</article>';
       }).join('');
 
-      const noteFmt = ((f.formats || []).length || (f.practices || []).length || f.fav)
-        ? '<div class="cap prg-fnote">Фильтры «Формат», «Практики» и «Только избранное» к менторским окнам не применяются.</div>' : '';
+      const noteFmt = (f.formats || []).length
+        ? '<div class="cap prg-fnote">Фильтр «Формат» к менторским окнам не применяется: окна не относятся к формату сессии.</div>' : '';
       const selbar = selSlot ? (() => {
         const sp = F.speaker(sel.key), cf = slotConf(sel.key, sel), hard = cf.hard[0];
         return '<div class="prg-selbar"><div class="grow"><div class="r-title">' + esc(sp.name) + ' · ' + esc(sel.day) + ' ' + esc(sel.time) + '–' + esc(P.mentorEnd(sel)) + '</div>' +
@@ -181,15 +196,16 @@
         '<div class="prg-list">' + (closed ? '<div class="banner warn">' + icon('lock') + '<div class="grow"><div class="b-title">Запись закрыта для вашего тарифа</div><div class="cap">Менторские и экспертные гостиные доступны Бизнесу и Первому классу.</div>' +
           '<button class="btn btn-ghost btn-sm prg-inl" data-go="D4">Подробнее</button></div></div>' : '') + noteFmt +
         (rows.length ? '<div class="sec-title" style="margin:6px 0 0">Менторы · ' + rows.length + '</div>' + cards : P.emptyState('В выбранные дни по этим фильтрам менторских окон нет. Смените день или снимите фильтры.')) +
-        '<div class="banner">' + icon('info') + '<div class="cap">Менторские назначаются в программе и записываются из карточки спикера. Круглые столы и воркшопы — в разделе «КипяTALK». ' +
+        '<div class="banner">' + icon('info') + '<div class="cap">Менторские назначаются в программе и записываются из карточки спикера. Круглые столы и воркшопы — в разделе «КипяТОЛК». ' +
         'Запись открыта тарифам Бизнес и Первый класс.</div></div>' +
-        '<div class="prg-inl-row"><button class="btn btn-ghost btn-sm" data-go="H5">КипяTALK</button><button class="btn btn-ghost btn-sm" data-go="D4">Вид для тарифа Оптимум</button>' +
+        '<div class="prg-inl-row"><button class="btn btn-ghost btn-sm" data-go="H5">КипяТОЛК</button><button class="btn btn-ghost btn-sm" data-go="D4">Вид для тарифа Оптимум</button>' +
         '<button class="btn btn-ghost btn-sm" data-go="D5">Мои записи</button></div></div>' +
         selbar + '</div>';
     },
     mount(host) { P.bindTop(host); }
   });
   D.prog.mentorCount = () => mentorRows().length;
+  D.prog.mentorCountFor = f => mentorRows(f).length;
   D.action('d1-win', el => {
     if (F.ME.tariff === 'Оптимум') { say('Запись на менторские закрыта для вашего тарифа'); return; }
     const a = el.dataset.arg.split(':'), key = a[0], w = F.mentorSlots(key)[parseInt(a[1], 10)];
@@ -456,7 +472,7 @@
       ],
       rules: [
         'Отмена возможна не позднее чем за 2 часа до начала; позже — только через организатора (FR-BOOK-04); одно правило canCancel с C3 и D2.',
-        'Менторские окна показываются отдельно от сессий; записи экспонентов (КипяTALK) — в разделе Маркетплейс.',
+        'Менторские окна показываются отдельно от сессий; записи экспонентов (КипяТОЛК) — в разделе КипяТОЛК.',
         'Список строится по состоянию записей демо: новые записи из C3, D1 и D2 появляются здесь сразу.'
       ],
       depends: ['D-07']

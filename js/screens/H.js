@@ -1,8 +1,8 @@
-/* Блок H — «Маркетплейс» (S4a): H1 Решения, H2 Карточка решения, H3 Мой список «Изучить», H4 Маршрут по Экспо,
-   H5 КипяTALK, H6 Предложения, H7 Отметка стенда, H8 Экспо: стенды и зоны, H9 Продукты участников, H10 Продукт участника.
+/* Блок H — «КипяТОЛК» (S4a): H1 Решения, H2 Карточка решения, H3 Мой список «Изучить», H4 Маршрут по стендам,
+   H5 КипяТОЛК, H6 Предложения, H7 Отметка стенда, H8 Экспо: стенды и зоны, H9 Продукты участников, H10 Продукт участника.
    Данные: FIX.EXHIBITORS, KIPATALK, STAND_ROUTE (fixtures.js), FIX.EXH_EXT, EXPO_ZONES, STAND_GEO, rankExhibitors (fx_market.js),
    FIX.COMPANIES, PRODUCTS, PACKS (fx_shared.js), контракт «+ Путь» FIX.pathFind / pathAdd (fx_path.js, действия в Z.js).
-   Состояние «Изучить» живёт в D.st('H3'), записи на КипяTALK — в D.st('H5'), сохранённые предложения — в D.st('H6'). */
+   Состояние «Изучить» живёт в D.st('H3'), записи на КипяТОЛК — в D.st('H5'), сохранённые предложения — в D.st('H6'). */
 (function () {
   'use strict';
   const D = window.Demo, F = window.FIX;
@@ -18,7 +18,7 @@
   const dayId = d => 'd' + String(d).replace('.', '');            /* 27.02 → d2702 (маршрут B4) */
   const isPast = (day, time) => day < NOW.day || (day === NOW.day && toMin(time) < toMin(NOW.time));
   /* Словарь (подробно в шапке data/fx_market.js): «на площадке» — метка платного размещения (пакеты «Экспо+» и «Премиум», как в B.js paidTag);
-     пакет — тег «Экспонент» / «Пакет Экспо+» / «Пакет Премиум»; физическое присутствие — «На стенде сейчас», часы — «Часы Экспо сегодня».
+     пакет — тег «Экспонент» / «Пакет Экспо+» / «Пакет Премиум»; физическое присутствие — «На стенде сейчас», часы — «Часы работы стендов сегодня».
      Присутствие и часы «на площадке» не называются. */
   const PAID = { 'Экспо+': true, 'Премиум': true };
   const isPaid = e => !!PAID[e.pack];                              /* платное размещение: пакеты «Экспо+» и «Премиум» */
@@ -46,6 +46,7 @@
   let NAVS = 0;
   window.addEventListener('hashchange', () => { NAVS++; });
   const backOpt = fallback => ((NAVS > 0 || location.hash !== HASH0) ? { backHist: true } : { back: fallback });
+  const capFirst = t => String(t).charAt(0).toUpperCase() + String(t).slice(1);
   const secTitle = t => '<div class="sec-title" role="heading" aria-level="2">' + t + '</div>';
   /* неизвестный идентификатор: честное состояние вместо молчаливой подстановки первой записи */
   function notFound(eyebrow, title, text, parent, btn) {
@@ -86,7 +87,7 @@
       (o.day ? ' data-day="' + esc(o.day) + '"' : '') + (o.time ? ' data-time="' + esc(o.time) + '"' : '') + '>+ Путь</button>';
   }
   /* экспонент без окон на стенде: кнопки «Предложить встречу» нет, текст не противоречит контакту (встречи без записи, на стенде) */
-  const noMeetText = () => 'Встречи без записи: подойдите на стенд' + (F.EXPO_HOURS[NOW.day] ? ' в часы работы Экспо' : '');
+  const noMeetText = () => 'Встречи без записи: подойдите на стенд' + (F.EXPO_HOURS[NOW.day] ? ' в часы работы стендов' : '');
   function meetBtn(e) {
     const x = ext(e.id);
     return x.accepts
@@ -116,16 +117,9 @@
     D.toast('Заметка сохранена');
   });
 
-  /* ---------- сегменты и переключатель Маркетплейса ---------- */
-  const SEGS = [['H1', 'Решения'], ['H8', 'Экспо'], ['H5', 'КипяTALK'], ['H3', 'Мой список']];
-  const segs = on => '<div class="mkt-seg">' + D.segbar(SEGS, on) + '</div>';
-  const switchRail = on => '<div class="chip-rail mkt-rail">' +
-    '<button class="chip' + (on === 'ex' ? ' on' : '') + '" data-go="H1">Экспоненты</button>' +
-    '<button class="chip' + (on === 'pr' ? ' on' : '') + '" data-go="H9">Продукты участников</button></div>';
-
   /* ---------- присутствие на стенде и причина показа ---------- */
   function presence(e) {
-    if (!F.EXPO_HOURS[NOW.day]) return { away: true, text: 'Экспо сегодня закрыта' };
+    if (!F.EXPO_HOURS[NOW.day]) return { away: true, text: 'Стенды сегодня закрыты' };
     if (F.exOnSite(e.id, NOW.day, NOW.time)) return { away: false, text: 'На стенде сейчас' };
     const back = F.exAwayUntil(e.id, NOW.day, NOW.time);
     return { away: true, text: back ? 'Отошёл, вернётся в ' + back : 'Сейчас не на стенде' };
@@ -134,151 +128,158 @@
   const presHTML = (e, day) => {
     const p = presence(e), h = F.EXPO_HOURS[NOW.day];
     return '<div class="mkt-pres' + (p.away ? ' away' : '') + '"><i></i>' + esc(p.text) + '</div>' +
-      (day && h ? '<div class="mkt-pres-day">Часы Экспо сегодня: ' + esc(h[0] + '–' + h[1]) + '</div>' : '');
+      (day && h ? '<div class="mkt-pres-day">Часы работы стендов сегодня: ' + esc(h[0] + '–' + h[1]) + '</div>' : '');
   };
-  function myDomains() {
-    const all = (F.TAXO && F.TAXO.DOMAINS) || [];
-    return all.filter(d => (ME.domains || []).indexOf(d.code) >= 0 && d.code !== 'G6');
-  }
-  /* Запрос подборки и задача связаны: выбранная задача (чип в рейке или лист «Изменить») и есть запрос подборки,
-     «Все задачи» возвращают запрос из профиля (L8). Задача из рейки одновременно фильтрует список. */
-  const reqOf = st => (st.task && st.task !== 'all') ? st.task : ME.requestTask;
-  function reasonOf(e, req) {
-    if (e.cluster === req) return 'ваш запрос: ' + req;
-    const d = myDomains().find(x => x.tasks.indexOf(e.cluster) >= 0);
-    return d ? 'ваша цель: ' + d.title : '';
-  }
+  /* словарь v4: задачи — id, показываем название */
+  const taskNm = id => (F.dict ? F.dict.name('TASKS', id) : id);
+  const taskTags = e => (e.tasks || []).map(taskNm).join(' · ');
+  /* строка сферы компании для подзаголовков: подотрасль, иначе сфера */
+  const companyLine = c => {
+    if (!c) return '';
+    const dict = F.dict || {};
+    const sub = c.sub ? dict.name('SPHERES', c.sub) : '';
+    return sub || (c.sphere ? dict.name('SPHERES', c.sphere) : '');
+  };
+  /* ================= H1 КипяТОЛК: единый каталог (волна 3, пакет C1; D-67, D-69, D-70, D-72) =================
+     Компании (экспоненты со стендом и компании участников) и «Продукты и услуги» в одном каталоге: поиск, переключатель, лист фильтров
+     на UI4.filterSheet (черновик → «Показать N» → применение), ссылка «Как устроен порядок». Платное участие влияет только на порядок
+     выдачи (FIX.logic.catalog.rank): сначала то, что подходит под запрос и задачи человека, затем пакет, затем вращение; баннеров,
+     плашек и меток пакета нет, слова «Экспо» нет. Запись на воркшопы живёт только в «Программе» (ссылки из карточки компании). */
+  const CAT = F.logic.catalog;
+  const subLabel = id => (id && F.dict ? F.dict.name('SPHERES', id) : '');
+  const viewerOf = () => CAT.fromProfile(F.logic.profileOf('me'));
+  const normText = t => String(t == null ? '' : t).toLowerCase().replace(/ё/g, 'е');
+  const qTokens = q => normText(q).split(/[^a-zа-я0-9]+/).filter(w => w.length > 1);
+  const emptyF = () => ({ tasks: [], subs: [], meet: false, offer: false, work: false, stand: false });
+  const KF = st => st.f || (st.f = emptyF());
+  const FLAG_LABELS = { meet: 'Принимает встречи', offer: 'Есть предложение участникам', work: 'Есть воркшоп', stand: 'На стенде в КипяТОЛК' };
+  const FLAG_KEYS = ['meet', 'offer', 'work', 'stand'];
+  const nApplied = f => f.tasks.length + f.subs.length + FLAG_KEYS.filter(k => f[k]).length;
 
-  /* ---------- КипяTALK: запись = пункт «Мой путь» (одно состояние), места считаются отдельным счётчиком ----------
-     Запись создаёт пункт kipatalk через FIX.pathAdd (статус accepted, повтор не дублирует), отмена убирает его через FIX.pathRemove.
-     Свободные места «осталось N из M» — отдельный счётчик D.st('H5').booked: моё место учитывается, пока пункт есть в пути
-     (если человек убрал пункт в «Мой путь», запись считается снятой и место возвращается). */
-  const ktKey = k => k.day + '|' + k.ex + '|' + k.time;
-  const ktByKey = key => F.KIPATALK.find(k => ktKey(k) === key);
-  const ktBooked = () => { const s = D.st('H5'); return s.booked || (s.booked = {}); };
-  const ktKind = k => k.title.indexOf('Воркшоп') === 0 ? 'Воркшоп' : 'Круглый стол';
-  const ktName = k => k.title.replace(/^(Круглый стол|Воркшоп):\s*/, '');
-  const capFirst = t => String(t).charAt(0).toUpperCase() + String(t).slice(1);
-  const ktEnd = k => fmtT(toMin(k.time) + k.dur);
-  const ktPath = k => F.pathFind('kipatalk', k.ex, k.day, k.time);
-  function ktInfo(k) {
-    const path = ktPath(k), b = !!(ktBooked()[ktKey(k)] && path);
-    const left = Math.max(0, k.cap - k.signed - (b ? 1 : 0));
-    return { key: ktKey(k), booked: b, path: path, left: left, past: isPast(k.day, k.time), full: left === 0 && !b };
-  }
-  const ktSeats = (k, i) => 'осталось ' + i.left + ' из ' + k.cap;
-  /* пересечение по времени с принятыми и записанными пунктами пути (предупреждение в листе записи) */
-  function ktClash(k) {
-    const s0 = toMin(k.time), e0 = s0 + k.dur, firm = { accepted: 1, booked: 1, done: 1 };
-    return (F.PATH_ITEMS || []).find(x => x.day === k.day && firm[x.status] &&
-      !(x.type === 'kipatalk' && x.ref === k.ex && x.time === k.time) &&
-      toMin(x.time) < e0 && s0 < toMin(x.time) + (x.dur || 30)) || null;
-  }
-  /* ссылка на пункт в таймлайне дня: показывается у записанных событий */
-  const ktPathLink = k => '<button class="mkt-lk mkt-kt-path" data-go="B4/' + dayId(k.day) + '">' + icon('check') + 'В «Мой путь» · ' + esc(k.time) + '</button>';
-
-  /* ================= H1 Решения ================= */
-  function filterList(st) {
-    const q = (st.q || '').trim().toLowerCase();
-    return F.EXHIBITORS.filter(e => {
+  /* позиции каталога: экспоненты (стенд, пакет только для порядка) и компании участников с продуктами */
+  function catItems() {
+    const exs = F.EXHIBITORS.map(e => {
       const x = ext(e.id);
-      if (st.task && st.task !== 'all' && e.cluster !== st.task) return false;
-      if (st.meet && !x.accepts) return false;
-      if (st.work && !e.workshop) return false;
-      if (st.offer && !x.offerOn) return false;
-      if (q && !(e.name + ' ' + e.what + ' ' + e.cluster + ' ' + e.offer + ' ' + e.desc).toLowerCase().includes(q)) return false;
-      return true;
+      return { kind: 'ex', id: e.id, name: e.name, what: e.what, desc: e.desc, offer: e.offer, products: [], tasks: (e.tasks || []).slice(), pack: e.pack,
+        sub: (F.EXH_SPHERE || {})[e.id] || '', accepts: !!x.accepts, offerOn: !!x.offerOn, workshop: !!e.workshop, stand: planSt(e)[1] || '' };
     });
+    const cos = (F.COMPANIES || []).filter(c => c.id !== 'co00' && (c.productIds || []).length).map(c => {
+      const prods = (F.PRODUCTS || []).filter(p => p.companyId === c.id), tasks = [];
+      prods.forEach(p => (p.tasks || []).forEach(t => { if (tasks.indexOf(t) < 0) tasks.push(t); }));
+      const lead = String(c.desc || '').split('. ')[0].replace(/[.]$/, '');
+      return { kind: 'co', id: c.id, name: c.name, what: lead || companyLine(c), desc: c.desc, offer: '', products: prods.map(p => p.name), tasks, pack: undefined,
+        sub: c.sub || c.sphere || '', accepts: false, offerOn: false, workshop: false, stand: '' };
+    });
+    return exs.concat(cos);
+  }
+  const itemText = it => normText([it.name, it.what, it.desc, it.offer, it.products.join(' '), it.tasks.map(taskNm).join(' '), subLabel(it.sub)].join(' '));
+  function passesItem(it, f, toks) {
+    if (f.tasks.length && !it.tasks.some(t => f.tasks.indexOf(t) >= 0)) return false;
+    if (f.subs.length && f.subs.indexOf(it.sub) < 0) return false;
+    if (f.meet && !it.accepts) return false;
+    if (f.offer && !it.offerOn) return false;
+    if (f.work && !it.workshop) return false;
+    if (f.stand && it.kind !== 'ex') return false;
+    if (toks.length) { const text = itemText(it); if (!toks.every(t => text.indexOf(t) >= 0)) return false; }
+    return true;
+  }
+  /* порядок выдачи: фильтры и поиск отбирают, FIX.logic.catalog.rank упорядочивает (D-70) */
+  function orderedItems(st, v) {
+    const items = catItems().filter(it => passesItem(it, KF(st), qTokens(st.q)));
+    const order = CAT.rank(items, v, st.q || '', F.logic.time.now());
+    const by = {}; items.forEach(it => { by[it.id] = it; });
+    return order.map(id => by[id]);
+  }
+  function prItems(st, v) {
+    const f = KF(st), toks = qTokens(st.q);
+    const order = CAT.rank(catItems().filter(it => it.kind === 'co'), v, st.q || '', F.logic.time.now());
+    const pos = id => { const i = order.indexOf(id); return i < 0 ? order.length : i; };
+    return (F.PRODUCTS || []).filter(p => {
+      const r = prodPerson(p);
+      if (r.own && ownHidden()) return false;
+      if (f.tasks.length && !(p.tasks || []).some(t => f.tasks.indexOf(t) >= 0)) return false;
+      if (f.subs.length && f.subs.indexOf(r.company.sub || r.company.sphere || '') < 0) return false;
+      if (toks.length) {
+        const text = normText(p.name + ' ' + p.short + ' ' + p.kind + ' ' + (r.company.name || '') + ' ' + (r.person ? r.person.name : ME.name));
+        if (!toks.every(t => text.indexOf(t) >= 0)) return false;
+      }
+      return true;
+    }).sort((a, b) => pos(a.companyId) - pos(b.companyId) || (a.id < b.id ? -1 : 1));
+  }
+  function reasonFor(it, v) {
+    if (v.taskNow && it.tasks.indexOf(v.taskNow) >= 0) return 'ваш запрос: ' + taskNm(v.taskNow);
+    const hit = it.tasks.find(t => (v.goalsTasks || []).indexOf(t) >= 0);
+    return hit ? 'ваша цель: ' + taskNm(hit) : '';
   }
 
-  /* Крупная карточка экспонента: «Премиум» и «Экспо+» — баннер-плашка, «Экспо» — крупная строка (FR-EXPO-12) */
-  function exCard(e, reason) {
-    const x = ext(e.id), kind = kindOf(e);
-    const tags = packTags(e);
-    const head = kind === 'base'
-      ? '<button class="mkt-base" data-go="H2/' + e.id + '"><span class="mkt-plate-top">' + tags + '</span>' +
-        '<span class="mkt-plate-name">' + esc(e.name) + '</span><span class="mkt-plate-what">' + esc(e.what) + '</span>' +
-        '<span class="mkt-plate-stand">' + icon('pin') + esc(e.stand) + '</span></button>'
-      : '<button class="mkt-plate ' + kind + '" data-go="H2/' + e.id + '"><span class="topo-bg" aria-hidden="true"></span>' +
-        '<span class="mkt-plate-top">' + tags + '</span><span class="mkt-plate-name">' + esc(e.name) + '</span>' +
-        '<span class="mkt-plate-what">' + esc(e.what) + '</span>' +
-        '<span class="mkt-plate-stand">' + icon('pin') + esc(e.stand) + '</span></button>';
-    return '<div class="card mkt-ex" data-go="H2/' + e.id + '">' + head + '<div class="mkt-ex-in">' +
-      (reason ? '<div class="mkt-reason">' + esc(reason) + '</div>' : '') +
-      (x.offerOn ? '<div><div class="mkt-offer-l">Предложение участникам · ' + esc(untilText(x)) + '</div><div class="mkt-offer">' + esc(e.offer) + '</div></div>' : '') +
-      '<div class="mkt-meta">' + tag(e.cluster, 'accent') + (e.workshop ? tag('воркшоп', 'ok') : '') + (x.accepts ? tag('принимает встречи') : '') + '</div>' +
-      presHTML(e) +
-      '<div class="mkt-acts"><div class="mkt-acts2">' + studyBtn(e.id) + pathBtn('stand', e.id) + '</div>' + meetBtn(e) + '</div></div></div>';
+  /* карточка компании: одинаковая у всех, без баннеров и меток пакета; стенд — «Стенд А-12 · КипяТОЛК» */
+  function coCard(it, v) {
+    const isEx = it.kind === 'ex', reason = reasonFor(it, v);
+    const tags = it.tasks.slice(0, 2).map(t => tag(taskNm(t), 'accent')).join('') + (it.workshop ? tag('воркшоп', 'ok') : '') + (it.accepts ? tag('принимает встречи') : '');
+    return '<div class="card kt-co" data-go="' + (isEx ? 'H2/' : 'F12/') + it.id + '" data-co="' + esc(it.id) + '">' +
+      '<div class="kt-co-name">' + esc(it.name) + '</div><div class="kt-co-what">' + esc(it.what) + '</div>' +
+      (isEx ? '<div class="kt-co-stand">' + icon('pin') + 'Стенд ' + esc(it.stand) + ' · КипяТОЛК</div>'
+        : '<div class="kt-co-stand">' + esc(subLabel(it.sub)) + '</div>') +
+      (reason ? '<div class="kt-reason">' + esc(reason) + '</div>' : '') +
+      (it.offerOn ? '<div class="kt-offer"><b>Предложение участникам · ' + esc(untilText(ext(it.id))) + '</b>' + esc(it.offer) + '</div>' : '') +
+      (tags ? '<div class="kt-meta">' + tags + '</div>' : '') +
+      (isEx ? '<div class="kt-acts">' + studyBtn(it.id) + pathBtn('stand', it.id) +
+        (it.accepts ? '<button class="btn btn-primary" data-go="G3/' + it.id + '">Предложить встречу</button>' : '') + '</div>' : '') +
+      '</div>';
   }
-
+  const ktEmpty = () => '<div class="empty"><div class="e-title">Ничего не нашлось</div><div class="e-text">Измените запрос или снимите фильтры.</div>' +
+    '<button class="btn btn-secondary mkt-empty-btn" data-act="kt-reset">Сбросить фильтры и поиск</button></div>';
   function h1List(st) {
-    const req = reqOf(st);
-    const list = filterList(st);
-    const ranked = F.rankExhibitors(list, { requestTask: req, domains: ME.domains || [] });
-    const hit = ranked.filter(e => reasonOf(e, req));
-    const rest = ranked.filter(e => !reasonOf(e, req));
-    let h = '<div class="mkt-reqline"><span>Подборка по запросу: <b>' + esc(req || 'не задан') + '</b></span>' +
-      '<button class="mkt-lk" data-act="h1-req">Изменить</button></div>';
-    /* пояснение про порядок показывается только когда в выдаче есть платное размещение */
-    const paidNote = ranked.some(isPaid)
-      ? '<div class="mkt-note">Метка «на площадке» — платное размещение: пакеты «Премиум» и «Экспо+» стоят выше остальных в своей группе.</div>' : '';
-    if (!ranked.length) {
-      return h + '<div class="empty"><div class="e-title">Ничего не нашлось</div>' +
-        '<div class="e-text">Снимите фильтры или измените запрос.</div>' +
-        '<button class="btn btn-secondary mkt-empty-btn" data-act="h1-reset">Сбросить фильтры</button></div>';
+    const v = viewerOf();
+    if (st.kind === 'pr') {
+      const list = prItems(st, v);
+      if (!list.length) { return ktEmpty(); }
+      return '<div class="kt-count">Найдено: ' + list.length + ' ' + D.plural(list.length, ['продукт или услуга', 'продукта или услуги', 'продуктов или услуг']) + '</div>' +
+        '<div class="card mkt-prod-card">' + list.map(prodRow).join('') + '</div>';
     }
-    h += '<div class="cap mkt-count">Найдено: ' + ranked.length + ' ' + D.plural(ranked.length, ['решение', 'решения', 'решений']) + '</div>';
-    if (hit.length) {
-      h += '<div class="mkt-sec">' + secTitle('Решения для роста бизнеса') + paren('под ваш запрос и цели') + paidNote + '</div>' +
-        '<div class="mkt-list">' + hit.map(e => exCard(e, reasonOf(e, req))).join('') + '</div>';
-    }
-    if (rest.length) {
-      h += '<div class="mkt-sec">' + secTitle(hit.length ? 'Все решения' : 'Решения') + (hit.length ? '' : paidNote) + '</div>' +
-        '<div class="mkt-list">' + rest.map(e => exCard(e, '')).join('') + '</div>';
-    }
-    return h;
+    const items = orderedItems(st, v);
+    if (!items.length) { return ktEmpty(); }
+    return '<div class="kt-count">Найдено: ' + items.length + ' ' + D.plural(items.length, ['компания', 'компании', 'компаний']) + '</div>' +
+      '<div class="kt-list">' + items.map(it => coCard(it, v)).join('') + '</div>';
   }
 
-  reg('H1', {
+  const h1def = {
     tab: 'H1',
     meta: {
-      title: 'H1 · Решения',
+      title: 'H1 · КипяТОЛК',
       role: 'Гость, участник',
-      fr: ['FR-EXPO-01', 'FR-EXPO-09', 'FR-EXPO-12', 'FR-EXPO-13', 'FR-SRCH-03'],
-      ac: ['AC-EXPO-06', 'AC-EXPO-09', 'AC-EXPO-10'],
+      fr: ['RW-KT-01', 'RW-KT-02', 'RW-KT-03', 'FR-EXPO-01', 'FR-SRCH-03'],
+      ac: ['AC-EXPO-06', 'AC-EXPO-09'],
       what: [
-        'Корень вкладки «Маркетплейс»: сегменты Решения · Экспо · КипяTALK · Мой список; под ними переключатель «Экспоненты» / «Продукты участников».',
-        'Подборка «Решения для роста бизнеса» (название без числа и оценочных слов, D-39): состав зависит от запроса и целей человека. Выбор задачи в рейке и «Изменить» запрос — один механизм: выбранная задача становится запросом подборки и фильтром, чип подсвечивается; «Все задачи» возвращают запрос из профиля.',
-        'Фильтры по девяти задачам каталога, «Принимает встречи», «Есть воркшоп», «Есть предложение участникам»; поиск по названию и описанию.',
-        'Карточки экспонентов: «Премиум» и «Экспо+» — баннер-плашка, «Экспо» — крупная строка; пакет тегом («Экспонент», «Пакет Экспо+», «Пакет Премиум»), у платных пакетов рядом метка «на площадке»; присутствие на стенде отдельной строкой («На стенде сейчас»), часы работы Экспо в шапке («Часы Экспо сегодня»).',
-        'Кнопки «Изучить», «+ Путь» (общий контракт), «Предложить встречу» (G3).'
+        'Корень вкладки «КипяТОЛК»: строка поиска со значком «i» (помощник), переключатель «Компании» / «Продукты и услуги», кнопка «Фильтры» со счётчиком применённых, значок карты в шапке, ссылка «Как устроен порядок».',
+        'Единый каталог: экспоненты со стендом и компании участников в одном списке, одинаковые карточки; у компании со стендом строка «Стенд А-12 · КипяТОЛК». Сегментов «Решения», «Экспо», «КипяТОЛК», «Мой список» нет.',
+        'Лист фильтров на том же компоненте, что в «Программе»: «Задача», «Сфера и подотрасль», «Принимает встречи», «Есть предложение участникам», «Есть воркшоп», «На стенде в КипяТОЛК»; «Показать N» равно числу карточек, «Сбросить» снимает всё.',
+        'Кнопки карточки: «Изучить» (список «Изучить» на экране «Мой путь»), «+ Путь», «Предложить встречу».'
       ],
       rules: [
-        'Приоритет выдачи по пакету (FIX.rankExhibitors): сначала совпавшие с запросом и целями, внутри группы — «Премиум», «Экспо+», «Экспо»; платное размещение помечено меткой «на площадке» (FR-SRCH-07, AC-SRCH-07), пояснение под заголовком видно, только когда платные есть в выдаче.',
-        'Нет плашек проверки экспонентов (D-39); дисклеймер об ответственности за сделки — в карточке решения (H2).',
-        'Словарь: «на площадке» — только платное размещение (пакеты «Экспо+» и «Премиум», тег fill рядом с тегом пакета; у «Экспо» метки нет); присутствие — «На стенде сейчас», «Отошёл, вернётся в ЧЧ:ММ»; часы — «Часы Экспо сегодня: ЧЧ:ММ–ЧЧ:ММ». Слово «на площадке» не означает присутствие (FR-PATH-06, AC-PATH-06, FR-SRCH-07, AC-SRCH-07).',
-        'Название подборки неизменно; пакет в ленте не показывается, в каталоге показан тегом (FR-EXPO-12).'
+        'Порядок выдачи считает FIX.logic.catalog.rank (D-70): релевантность запросу и задачам человека, затем пакет (Премиум, Экспо+, Экспо), затем вращение равных каждые catalog.rotation_min минут; баннеров, цветных выделений и меток пакета нет, правило раскрыто в листе «Как устроен порядок».',
+        'Записей компаний не считаем рекламой (D-72): пометок «Реклама», «Экспонент» и токена маркировки нет.',
+        'Слова «Экспо» на экране нет (D-69, замечание Миши): поиск, фильтры, карточки и лист правила говорят «КипяТОЛК», «стенд», «компания».'
       ],
-      depends: ['D-36', 'D-37', 'D-39', 'D-40', 'FR-PATH-06 (доля платных)']
+      depends: ['D-67', 'D-69', 'D-70', 'D-72', 'RW-KT-01…03']
     },
     html(ctx) {
-      const st = ctx.state;
-      if (!st.task) st.task = 'all';
-      const hours = F.EXPO_HOURS[NOW.day];
-      const tasks = (F.CLUSTERS || []).map(c =>
-        '<button class="chip' + (st.task === c ? ' on' : '') + '" data-act="h1-task" data-arg="' + esc(c) + '">' + esc(c) + '</button>').join('');
-      const flags = [['meet', 'Принимает встречи'], ['work', 'Есть воркшоп'], ['offer', 'Есть предложение участникам']].map(f =>
-        '<button class="chip' + (st[f[0]] ? ' on' : '') + '" data-act="h1-flag" data-arg="' + f[0] + '">' + f[1] + '</button>').join('');
+      const st = D.st('H1');
+      if (!st.kind) { st.kind = 'co'; }
+      const n = nApplied(KF(st));
       return '<div class="scr">' +
-        D.head({ eyebrow: esc(NOW.dateLong), title: 'Маркетплейс', sub: 'Решения для бизнеса и стенды Экспо',
-          paren: paren(hours ? 'Часы Экспо сегодня: ' + hours[0] + '–' + hours[1] : 'Экспо сегодня закрыта') }) +
-        segs('H1') + switchRail('ex') +
-        '<div class="mkt-search"><input class="input" type="search" id="h1-q" placeholder="Решение, задача, компания" value="' + esc(st.q || '') + '" aria-label="Поиск по экспонентам"></div>' +
-        '<div class="chip-rail mkt-rail">' + '<button class="chip' + (st.task === 'all' ? ' on' : '') + '" data-act="h1-task" data-arg="all">Все задачи</button>' + tasks + '</div>' +
-        '<div class="chip-rail mkt-rail mkt-rail-2">' + flags + '</div>' +
-        '<div class="mkt-body" id="h1-list">' + h1List(st) +
+        D.head({ eyebrow: 'Каталог', title: 'КипяТОЛК', sub: 'Компании, решения и услуги участников', paren: paren('порядок зависит от вашего запроса и задач') }) +
+        '<div class="mkt-body"><div class="kt-tools">' +
+        '<div class="as-row"><div class="mkt-search"><input class="input" type="search" id="h1-q" placeholder="Компания или продукт" value="' + esc(st.q || '') + '" aria-label="Поиск по каталогу" autocomplete="off"></div>' + D.assistBtn() + '</div>' +
+        '<div class="kt-kind" role="group" aria-label="Что показывать">' +
+        '<button class="chip' + (st.kind === 'co' ? ' on' : '') + '" data-act="kt-kind" data-arg="co" aria-pressed="' + (st.kind === 'co') + '">Компании</button>' +
+        '<button class="chip' + (st.kind === 'pr' ? ' on' : '') + '" data-act="kt-kind" data-arg="pr" aria-pressed="' + (st.kind === 'pr') + '">Продукты и услуги</button></div>' +
+        '<div class="kt-filter"><button class="btn btn-secondary" data-act="kt-filters" aria-label="Фильтры' + (n ? ', применено ' + n : '') + '">' + icon('filter') + 'Фильтры' + (n ? ' · ' + n : '') + '</button>' +
+        '<button class="kt-rule" data-act="kt-rule">Как устроен порядок</button></div></div>' +
+        '<div id="h1-list">' + h1List(st) + '</div>' +
         '<div class="mkt-more"><button class="mkt-row" data-go="H6"><div class="grow"><div class="r-title">Предложения участникам</div><div class="r-sub">скидки, демо и приглашения на сегодня</div></div>' + icon('chevR') + '</button>' +
-        '<button class="mkt-row" data-go="H4"><div class="grow"><div class="r-title">Маршрут по Экспо</div><div class="r-sub">обход стендов из списка «Изучить»</div></div>' + icon('chevR') + '</button></div>' +
+        '<button class="mkt-row" data-go="H5"><div class="grow"><div class="r-title">Воркшопы и круглые столы</div><div class="r-sub">расписание и запись — в «Программе»</div></div>' + icon('chevR') + '</button>' +
+        '<button class="mkt-row" data-go="H8"><div class="grow"><div class="r-title">Схема стендов</div><div class="r-sub">где найти компанию</div></div>' + icon('chevR') + '</button></div>' +
         '</div></div>';
     },
     mount(host) {
@@ -286,42 +287,100 @@
       if (inp) inp.addEventListener('input', () => {
         const st = D.st('H1'); st.q = inp.value;
         const box = host.querySelector('#h1-list');
-        const more = box && box.querySelector('.mkt-more');
-        if (box) { const keep = more; box.innerHTML = h1List(st); if (keep) box.appendChild(keep); }
+        if (box) { box.innerHTML = h1List(st); }
       });
     }
-  });
-  D.action('h1-task', el => { D.st('H1').task = el.dataset.arg; D.rerender(); });
-  D.action('h1-flag', el => { const s = D.st('H1'), k = el.dataset.arg; s[k] = !s[k]; D.rerender(); });
-  D.action('h1-reset', () => { const s = D.st('H1'); s.task = 'all'; s.meet = s.work = s.offer = false; s.q = ''; D.rerender(); });
-  /* «Изменить» запрос подборки: тот же выбор задачи, что и чипы в рейке (задача = запрос + фильтр); запрос в профиле правится в L8 */
-  D.action('h1-req', () => {
-    const s = D.st('H1'), cur = reqOf(s);
-    s.reqDraft = cur;
-    const chips = (F.CLUSTERS || []).map(c =>
-      '<button class="chip' + (c === cur ? ' on' : '') + '" data-act="h1-req-pick" data-arg="' + esc(c) + '">' + esc(c) + '</button>').join('');
-    D.openSheet('<div class="mkt-sheet"><div class="sheet-title">Запрос для подборки</div>' +
-      '<div class="mkt-sh-s">Выбранная задача станет запросом подборки: в списке останутся решения этой задачи. Запрос в профиле не меняется, его правят в «Цели и запросы».</div>' +
-      '<div class="mkt-sh-chips" id="h1-req-chips">' + chips + '</div>' +
-      '<button class="mkt-lk" data-act="mk-go" data-arg="L8">Цели и запросы</button>' +
-      '<button class="btn btn-primary btn-block" data-act="h1-req-apply">Показать подборку</button></div>');
-  });
-  D.action('h1-req-pick', el => {
-    D.st('H1').reqDraft = el.dataset.arg;
-    document.querySelectorAll('#h1-req-chips .chip').forEach(c => c.classList.toggle('on', c === el));
-  });
-  D.action('h1-req-apply', () => {
-    const s = D.st('H1');
-    s.task = s.reqDraft || ME.requestTask;
+  };
+  reg('H1', h1def);
+
+  D.action('kt-kind', el => { const s = D.st('H1'); s.kind = el.dataset.arg === 'pr' ? 'pr' : 'co'; D.rerender(); });
+  D.action('kt-reset', () => { const s = D.st('H1'); s.f = emptyF(); s.q = ''; D.rerender(); });
+  /* лист «Как устроен порядок»: текст правила один с базой знаний (FIX.logic.catalog.ruleSteps) */
+  D.catalogRuleSheet = function () {
+    const r = CAT.ruleSteps(F.logic.params);
+    D.openSheet('<div class="mkt-sheet kt-rule-sheet"><div class="sheet-title">' + esc(r.title) + '</div>' +
+      '<ol>' + r.steps.map(s => '<li>' + esc(s) + '</li>').join('') + '</ol>' +
+      '<button class="btn btn-primary btn-block" data-act="sheet-close">Понятно</button></div>');
+  };
+  D.action('kt-rule', () => D.catalogRuleSheet());
+
+  /* ---------- лист фильтров КипяТОЛК: черновик → «Показать N» → H1.f ---------- */
+  const ktSheet = () => D.st('_ktSheet');
+  const cloneF = f => ({ tasks: f.tasks.slice(), subs: f.subs.slice(), meet: !!f.meet, offer: !!f.offer, work: !!f.work, stand: !!f.stand });
+  function ktCount(draft) {
+    const st = D.st('H1'), v = viewerOf();
+    return st.kind === 'pr' ? prItems({ f: draft, q: st.q }, v).length : catItems().filter(it => passesItem(it, draft, qTokens(st.q))).length;
+  }
+  function ktSubs() {
+    const seen = {}, out = [];
+    catItems().forEach(it => { if (it.sub && !seen[it.sub]) { seen[it.sub] = true; out.push({ id: it.sub, label: subLabel(it.sub) }); } });
+    return out.sort((a, b) => a.label.localeCompare(b.label, 'ru'));
+  }
+  function ktSections(draft) {
+    const secs = [
+      { id: 'task', title: 'Задача', items: (F.dict.TASKS || []).map(t => ({ id: t.id, label: t.name, on: draft.tasks.indexOf(t.id) >= 0 })) },
+      { id: 'sub', title: 'Сфера и подотрасль', items: ktSubs().map(s => ({ id: s.id, label: s.label, on: draft.subs.indexOf(s.id) >= 0 })) }
+    ];
+    if (D.st('H1').kind !== 'pr') {
+      secs.push({ id: 'flag', title: 'Показывать', items: FLAG_KEYS.map(k => ({ id: k, label: FLAG_LABELS[k], on: !!draft[k] })) });
+    }
+    return secs;
+  }
+  function ktChips(draft) {
+    return draft.tasks.map(taskNm).concat(draft.subs.map(subLabel), FLAG_KEYS.filter(k => draft[k]).map(k => FLAG_LABELS[k]));
+  }
+  function ktSheetHTML() {
+    const draft = ktSheet().draft;
+    return UI4.filterSheet({ title: 'Фильтры', applied: ktChips(draft).slice(0, 8), sections: ktSections(draft), apply: { label: 'Показать ' + ktCount(draft) }, reset: { label: 'Сбросить' } });
+  }
+  function ktSync() {
+    const s = ktSheet(), w = s.wrap;
+    if (!w) { return; }
+    const ab = w.querySelector('.u4-fsheet-apply');
+    if (ab) { ab.textContent = 'Показать ' + ktCount(s.draft); }
+    const ch = w.querySelector('.u4-fsheet-chips');
+    if (ch) { ch.innerHTML = ktChips(s.draft).slice(0, 8).map(c => '<span class="chip on">' + esc(c) + '</span>').join(''); }
+  }
+  function ktFpill(sec, id, on, t) {
+    const d = ktSheet().draft;
+    if (!d) { return; }
+    if (sec === 'flag') { d[id] = on; }
+    else {
+      const arr = sec === 'task' ? d.tasks : d.subs, i = arr.indexOf(id);
+      if (on && i < 0) { arr.push(id); } else if (!on && i >= 0) { arr.splice(i, 1); }
+    }
+    if (t) { t.classList.toggle('on', on); t.setAttribute('aria-checked', on ? 'true' : 'false'); }
+    ktSync();
+  }
+  function ktFsheet(action) {
+    const s = ktSheet();
+    if (!s.draft) { D.closeSheet(); return; }
+    if (action === 'reset') {
+      s.draft = emptyF();
+      const fs = s.wrap && s.wrap.querySelector('.u4-fsheet');
+      if (fs) { fs.outerHTML = ktSheetHTML(); }
+      ktSync();
+      return;
+    }
+    D.st('H1').f = cloneF(s.draft);
     D.closeSheet();
     D.rerender();
-    D.toast('Подборка пересобрана');
+  }
+  D.action('kt-filters', () => {
+    const s = ktSheet();
+    s.draft = cloneF(KF(D.st('H1')));
+    UI4.sheet(ktSheetHTML(), w => {
+      s.wrap = w;
+      w._u4fsheet = ktFsheet;
+      UI4.mount(w, { onFpill: ktFpill });
+      ktSync();
+    });
   });
 
   /* ================= H2 Карточка решения ================= */
   const block = (title, inner) => '<div class="card"><div class="mkt-card-h">' + title + '</div>' + inner + '</div>';
 
-  /* Строка расписания КипяTALK внутри карточки решения: запись — одна кнопка, она же создаёт пункт «Мой путь»;
+  /* Строка расписания КипяТОЛК внутри карточки решения: запись — одна кнопка, она же создаёт пункт «Мой путь»;
      у прошедшего события мест нет (подпись «прошёл»). */
   function ktRowH2(k) {
     const i = ktInfo(k);
@@ -339,35 +398,34 @@
   reg('H2', {
     tab: 'H1',
     meta: {
-      title: 'H2 · Карточка решения',
+      title: 'H2 · Карточка компании',
       role: 'Гость, участник',
       fr: ['FR-EXPO-02', 'FR-EXPO-03', 'FR-EXPO-12', 'FR-EXPO-14'],
       ac: ['AC-EXPO-02', 'AC-EXPO-11'],
       what: [
-        'Компания, решение, для кого, кейсы, предложение участникам (по желанию экспонента), расписание КипяTALK, стенд со ссылками на схему Экспо (H8) и карту, контактное лицо по правам, заметка, пост экспонента.',
-        'Действия: «Предложить встречу» (G3), «Изучить», «+ Путь», «Заметка», запись на КипяTALK с подтверждением в листе (запись создаёт пункт «Мой путь», отмена его убирает).',
-        'Присутствие на стенде в эту минуту («На стенде сейчас»), часы работы Экспо («Часы Экспо сегодня») и окна встреч на стенде сегодня (из данных экспонента); у платного размещения («Экспо+», «Премиум») рядом с тегом пакета метка «на площадке».',
-        'Экспонент без окон на стенде: кнопки «Предложить встречу» нет, показано «Встречи без записи: подойдите на стенд в часы работы Экспо».'
+        'Компания, решение, для кого, кейсы, предложение участникам (по желанию компании), воркшопы со ссылками в «Программу», стенд со ссылками на схему и карту, контактное лицо по правам, заметка, пост компании.',
+        'Действия: «Предложить встречу» (G3), «Изучить» (список «Изучить» на экране «Мой путь»), «+ Путь», «Заметка». Кнопок записи на воркшопы здесь нет: запись идёт в карточке сессии в «Программе».',
+        'Присутствие на стенде в эту минуту («На стенде сейчас») и часы работы стендов; окна встреч на стенде сегодня (из данных компании).',
+        'Компания без окон на стенде: кнопки «Предложить встречу» нет, показано «Встречи без записи: подойдите на стенд в часы работы стендов».'
       ],
       rules: [
-        'Плашек проверки экспонентов нет; проверка в приложении и рекламе не упоминается (D-39).',
+        'Плашек проверки компаний нет; проверка в приложении и рекламе не упоминается (D-39). Метки пакета и платного размещения не показываются: приоритет выражается только порядком в каталоге (D-70).',
         'Внизу дисклеймер: «Сделки заключаются участниками самостоятельно, организаторы не отвечают за сделки» (FR-EXPO-14, текст согласовать с юристом).',
         'Контактное лицо показывается по правам: телефон и почта открываются при встрече или сканировании с согласием (D-47).',
-        'Пакет показан тегом («Экспонент», «Пакет Экспо+», «Пакет Премиум»); у «Экспо+» и «Премиум» рядом метка платного размещения «на площадке», как в «Мой путь» (FR-PATH-06, FR-SRCH-07); присутствие и часы «на площадке» не называются; пакет в ленте не показывается.',
-        'Спецпредложение участникам желательное, формат и срок индивидуальны (D-40); срок собирается одной формулой untilText; если спецпредложения нет, блок «На стенде» показывает обычное предложение экспонента.'
+        'Спецпредложение участникам желательное, формат и срок индивидуальны (D-40); срок собирается одной формулой untilText; если спецпредложения нет, блок «На стенде» показывает обычное предложение компании.'
       ],
       depends: ['D-37', 'D-39', 'D-40', 'D-47']
     },
     html(ctx) {
-      if (ctx.param && !ex(ctx.param)) return notFound('Маркетплейс', 'Решение не найдено', 'Такого экспонента нет в каталоге: откройте его из списка решений.', 'H1', 'К решениям');
+      if (ctx.param && !ex(ctx.param)) return notFound('КипяТОЛК', 'Компания не найдена', 'Такой компании нет в каталоге: откройте её из списка.', 'H1', 'К каталогу');
       const id = ctx.param || 'ex01';
       const e = ex(id), x = ext(id);
       const note = study().notes[id] || '';
-      const kts = F.KIPATALK.filter(k => k.ex === id).sort((a, b) => (a.day + a.time).localeCompare(b.day + b.time));
+      const wks = companyWorkshops(id);
       const posts = (F.FEED_POSTS || []).filter(p => p.author && p.author.type === 'exhibitor' && p.author.ref === id);
       const st = planSt(e);
       const win = x.windows;
-      const tags = tag(e.cluster, 'accent') + packTags(e) + (e.workshop ? tag('воркшоп', 'ok') : '') + tag(e.format);
+      const tags = (taskTags(e) ? tag(taskTags(e), 'accent') : '') + (e.workshop ? tag('воркшоп', 'ok') : '');
 
       const company = '<div class="card"><div class="mkt-co"><span class="mkt-logo" aria-hidden="true">' + esc(logoLetters(e.name)) + '</span>' +
         '<div class="grow"><div class="mkt-co-name">' + esc(e.name) + '</div><div class="mkt-co-site">' + esc(x.site || '') + '</div></div></div>' +
@@ -383,14 +441,14 @@
 
       const standCard = '<div class="mkt-zone-card"><div class="mkt-kt-t">Стенд ' + esc(st[1] || '') + ' · ' + esc(st[0] || '') + '</div>' +
         '<div class="mkt-kt-s">' + esc(e.format) + (win ? ' · сегодня свободно ' + win.free + ' ' + D.plural(win.free, ['окно', 'окна', 'окон']) + ' из ' + win.total : (x.accepts ? '' : ' · встречи без записи')) + '</div>' +
-        '<div class="mkt-btn-row"><button class="btn btn-secondary btn-sm" data-go="H8/' + id + '">Схема Экспо</button>' +
-        '<button class="btn btn-secondary btn-sm" data-go="E3/congress">На карте</button>' +
+        '<div class="mkt-btn-row"><button class="btn btn-secondary btn-sm" data-go="H8/' + id + '">Схема стендов</button>' +
+        '<button class="btn btn-secondary btn-sm" data-go="E3/congress">Показать на карте</button>' +
         '<button class="btn btn-ghost btn-sm" data-go="H7/' + id + '">Отметка стенда</button></div></div>';
 
       const reps = (x.reps || []).map(r => '<div class="mkt-rep">' + esc(r.name) + '<span class="mkt-rep-r">' + esc(r.role) + '</span></div>').join('');
       const contact = reps + '<div class="mkt-note">' + (x.accepts
         ? 'Связаться можно через заявку на встречу. '
-        : 'Встречи без записи: подойдите на стенд ' + esc(st[1] || '') + ' в часы работы Экспо. ') +
+        : 'Встречи без записи: подойдите на стенд ' + esc(st[1] || '') + ' в часы работы стендов. ') +
         'Телефон и почта открываются при встрече или после сканирования с вашего согласия.</div>';
 
       const postCard = posts.map(p =>
@@ -398,18 +456,20 @@
         '<span class="mkt-post-t">' + esc(p.text) + '</span></button>').join('');
 
       return '<div class="scr">' +
-        D.head(Object.assign({ eyebrow: 'Решение', title: esc(e.name), sub: esc(e.what) }, backOpt('H1'))) +
+        D.head(Object.assign({ eyebrow: 'Компания', title: esc(e.name), sub: esc(e.what) }, backOpt('H1'))) +
         '<div class="mkt-body">' + company + acts +
         block('Решение', '<div class="mkt-text">' + esc(e.desc) + '</div>') +
         block('Для кого', '<div class="mkt-text">' + esc(x.forWhom || '') + '</div>') +
         block('Кейсы', '<div class="mkt-cases"><div class="mkt-case">' + esc(capFirst(e.cases)) + '</div>' +
           (x.casesMore || []).map(c => '<div class="mkt-case">' + esc(c) + '</div>').join('') + '</div>') +
         block(x.offerOn ? 'Предложение участникам' : 'На стенде', offer) +
-        (kts.length ? block('Расписание КипяTALK', '<div class="mkt-kt-list">' + kts.map(ktRowH2).join('') + '</div>') : '') +
+        (wks.length ? block('Воркшопы', '<div class="mkt-rows">' + wks.map(wkRow).join('') + '</div>' +
+          '<div class="mkt-note">Запись — в карточке сессии в «Программе».</div>' +
+          '<button class="mkt-lk" data-act="kt-zone" data-arg="' + esc(wks[0].zone || '') + '">Открыть в «Программе»</button>') : '') +
         block('Стенд', standCard) +
         block('Контактное лицо', contact) +
         (note ? block('Ваша заметка', '<div class="mkt-note-box">' + esc(note) + '</div>') : '') +
-        (postCard ? block('Пост экспонента', postCard) : '') +
+        (postCard ? block('Пост компании', postCard) : '') +
         '<div class="mkt-disc">' + esc(DISCLAIMER) + '</div></div></div>';
     }
   });
@@ -432,7 +492,7 @@
 
   function expoSVG(st) {
     const Z = F.EXPO_ZONES, A = F.EXPO_AREAS, G = F.STAND_GEO, EN = F.EXPO_ENTRY;
-    let s = '<svg viewBox="0 0 330 ' + SVG_H + '" role="img" aria-label="Схема Экспо: зоны 1–3, КипяTALK, зона митапов, главный вход">';
+    let s = '<svg viewBox="0 0 330 ' + SVG_H + '" role="img" aria-label="Схема стендов: зоны 1–3, КипяТОЛК, зона митапов, главный вход">';
     Z.forEach(z => {
       s += '<rect class="mkt-zone" x="' + z.x + '" y="' + z.y + '" width="' + z.w + '" height="' + z.h + '" rx="12"/>' +
         '<text class="mkt-zone-t" x="' + (z.x + 10) + '" y="' + (z.y + 15) + '">' + esc(z.name.toUpperCase()) + '</text>';
@@ -460,12 +520,12 @@
 
   function h8Sel(st) {
     if (st.sel === 'kt') {
-      return '<div class="card mkt-sel"><div class="mkt-sel-h"><div><div class="card-title">Зона КипяTALK</div><div class="mkt-kt-s">Круглые столы и воркшопы · Конгресс-центр, 1-й этаж</div></div></div>' +
-        '<div class="mkt-text">Столы ведут экспоненты пакета «Премиум», запись по кнопке в расписании.</div>' +
+      return '<div class="card mkt-sel"><div class="mkt-sel-h"><div><div class="card-title">Зона КипяТОЛК</div><div class="mkt-kt-s">Круглые столы и воркшопы · Экспо, 1-й этаж</div></div></div>' +
+        '<div class="mkt-text">Круглые столы и воркшопы компаний; запись — в «Программе», в карточке сессии.</div>' +
         '<div class="mkt-btn-row"><button class="btn btn-primary btn-sm" data-go="H5">Расписание</button><button class="btn btn-secondary btn-sm" data-go="E2">План этажа</button></div></div>';
     }
     if (st.sel === 'mt') {
-      return '<div class="card mkt-sel"><div class="mkt-sel-h"><div><div class="card-title">Зона митапов · Экспо</div><div class="mkt-kt-s">Вместимость не определена: по записи</div></div></div>' +
+      return '<div class="card mkt-sel"><div class="mkt-sel-h"><div><div class="card-title">Зона митапов</div><div class="mkt-kt-s">Вместимость не определена: по записи</div></div></div>' +
         '<div class="mkt-text">Здесь проходят питч-сессии и митапы, зона открыта всем тарифам. Расписание — в «Программе».</div>' +
         '<div class="mkt-btn-row"><button class="btn btn-primary btn-sm" data-go="C1">Программа</button><button class="btn btn-secondary btn-sm" data-go="E3/congress">На карте</button></div></div>';
     }
@@ -473,12 +533,12 @@
     if (!e) {
       return '<div class="banner info">' + icon('route') + '<div><div class="b-title">Нажмите на стенд</div>' +
         '<div class="cap">Откроется краткая карточка с переходом в решение. Обход стендов из списка «Изучить» — в «Маршруте по Экспо».</div></div></div>' +
-        '<button class="btn btn-secondary btn-block" data-go="H4">' + icon('route') + 'Маршрут по Экспо</button>';
+        '<button class="btn btn-secondary btn-block" data-go="H4">' + icon('route') + 'Маршрут по стендам</button>';
     }
     const g = F.STAND_GEO[e.id], x = ext(e.id);
     return '<div class="card mkt-sel"><div class="mkt-sel-h"><div class="grow"><button class="mkt-lk plain mkt-sel-name" data-go="H2/' + e.id + '">' + esc(e.name) + icon('chevR') + '</button>' +
       '<div class="mkt-kt-s">' + esc(e.what) + '</div></div></div>' +
-      '<div class="mkt-meta">' + packTags(e) + tag('Зона ' + g.zone + ' · ' + g.code) + (x.accepts ? tag('принимает встречи') : tag('встречи без записи')) + '</div>' +
+      '<div class="mkt-meta">' + tag('Зона ' + g.zone + ' · ' + g.code) + (x.accepts ? tag('принимает встречи') : tag('встречи без записи')) + '</div>' +
       presHTML(e) +
       '<div class="mkt-btn-row"><button class="btn btn-primary btn-sm" data-go="H2/' + e.id + '">Карточка</button><button class="btn btn-secondary btn-sm" data-go="E3/congress">На карте</button></div>' +
       '<div class="mkt-acts2">' + studyBtn(e.id) + pathBtn('stand', e.id) + '</div>' +
@@ -488,15 +548,15 @@
   reg('H8', {
     tab: 'H1',
     meta: {
-      title: 'H8 · Экспо: стенды и зоны',
+      title: 'H8 · Схема стендов',
       role: 'Гость, участник',
       fr: ['FR-EXPO-09', 'FR-EXPO-10', 'FR-EXPO-05'],
       ac: ['AC-EXPO-07'],
       what: [
-        'Схема экспозоны: три зоны со стендами из каталога экспонентов, зоны КипяTALK и митапов, главный вход.',
+        'Схема экспозоны: три зоны со стендами из каталога экспонентов, зоны КипяТОЛК и митапов, главный вход.',
         'Фильтры «Все», «Мои «Изучить»», «Принимают встречи» (стенды вне фильтра приглушены; счётчик «показано N из 12»).',
-        'Нажатие на стенд — краткая карточка: «Карточка» (H2), «На карте» (E3), «Изучить», «+ Путь», «Предложить встречу» (G3); нажатие на зону КипяTALK или митапов — описание зоны.',
-        'Подсказка и переход в «Маршрут по Экспо» (H4); параметр маршрута H8 с идентификатором экспонента выбирает стенд.'
+        'Нажатие на стенд — краткая карточка: «Карточка» (H2), «На карте» (E3), «Изучить», «+ Путь», «Предложить встречу» (G3); нажатие на зону КипяТОЛК или митапов — описание зоны.',
+        'Подсказка и переход в «Маршрут по стендам» (H4); параметр маршрута H8 с идентификатором экспонента выбирает стенд.'
       ],
       rules: [
         'Схема демонстрационная: положение стендов условное, привязка стенда к карточке — по полю «стенд» экспонента (AC-EXPO-02).',
@@ -515,8 +575,7 @@
       const shown = all.filter(e => standMatches(e, st.f)).length;
       const chip = (id, label, n) => '<button class="chip' + (st.f === id ? ' on' : '') + '" data-act="h8-filter" data-arg="' + id + '">' + label + ' · ' + n + '</button>';
       return '<div class="scr">' +
-        D.head({ eyebrow: esc(NOW.dateLong), title: 'Экспо', sub: 'Стенды по зонам, КипяTALK и митапы', paren: paren('схема демонстрационная') }) +
-        segs('H8') +
+        D.head(Object.assign({ eyebrow: esc(NOW.dateLong), title: 'Схема стендов', sub: 'Стенды по зонам, КипяТОЛК и митапы', paren: paren('схема демонстрационная') }, backOpt('H1'))) +
         '<div class="chip-rail mkt-rail">' + chip('all', 'Все', all.length) + chip('mine', 'Мои «Изучить»', nMine) + chip('meet', 'Принимают встречи', nMeet) + '</div>' +
         '<div class="mkt-body">' +
         '<div class="mkt-expo">' + expoSVG(st) +
@@ -552,8 +611,10 @@
     let c = F.company(p.companyId) || {};
     /* своя компания читается живьём (PS.val), как в F12: переименование в онбординге видно и здесь */
     if (c.ownerId === 'me' && F.PS && F.PS.val) {
-      c = Object.assign({}, c, { name: F.PS.val.company || c.name, industry: F.PS.val.industry || c.industry,
-        site: F.PS.val.site || c.site, revenue: F.PS.val.revenue || c.revenue });
+      const pb = (ME.businesses || [])[0] || {};
+      c = Object.assign({}, c, { name: F.PS.val.company || c.name, sphere: F.PS.val.sphere || pb.sphere || c.sphere,
+        sub: F.PS.val.sub || pb.sub || c.sub, scale: F.PS.val.scale || pb.scale || c.scale,
+        site: F.PS.val.site || c.site });
     }
     return { company: c, own: c.ownerId === 'me', person: c.ownerId === 'me' ? null : F.person(c.ownerId) };
   };
@@ -596,68 +657,13 @@
       '<div class="mkt-prod-desc">' + esc(p.short) + '</div>' +
       '<div class="mkt-prod-site">' + esc(p.site) + '</div>' + introAct(p, r, 'btn-block mkt-prod-btn') + '</div>';
   }
-  function prodList(st) {
-    const q = (st.q || '').trim().toLowerCase();
-    const list = (F.PRODUCTS || []).filter(p => {
-      const r0 = prodPerson(p);
-      if (r0.own && ownHidden()) return false;
-      if (st.kind && st.kind !== 'all' && p.kind !== st.kind) return false;
-      if (!q) return true;
-      const r = r0;
-      return (p.name + ' ' + p.short + ' ' + p.kind + ' ' + (r.company.name || '') + ' ' + (r.person ? r.person.name : ME.name)).toLowerCase().includes(q);
-    });
-    if (!list.length) {
-      return '<div class="empty"><div class="e-title">Ничего не нашлось</div><div class="e-text">Измените запрос или снимите фильтр.</div>' +
-        '<button class="btn btn-secondary mkt-empty-btn" data-act="h9-reset">Сбросить</button></div>';
-    }
-    return '<div class="cap mkt-count">Найдено: ' + list.length + ' ' + D.plural(list.length, ['продукт или услуга', 'продукта или услуги', 'продуктов или услуг']) + '</div>' +
-      '<div class="card mkt-prod-card">' + list.map(prodRow).join('') + '</div>';
-  }
-
+  /* H9 — прямая ссылка на каталог в режиме «Продукты и услуги» (переключатель H1): один экран, одна логика */
   reg('H9', {
     tab: 'H1',
-    meta: {
-      title: 'H9 · Продукты участников',
-      role: 'Участник',
-      fr: ['FR-EXPO-11', 'FR-PROF-10', 'FR-SRCH-01'],
-      ac: ['AC-EXPO-08'],
-      what: [
-        'Переключатель «Экспоненты» / «Продукты участников» под сегментами «Маркетплейс»; здесь выбран второй вариант.',
-        'Простые строки: продукт или услуга, компания (F12), человек (F2), короткое описание, ссылка на сайт.',
-        'Кнопка «Предложить знакомство» открывает лист: причина от 10 знаков и «Отправить заявку» создают заявку на знакомство из раздела «Участники» (она видна в «Исходящих» F5 и учитывается в лимите 5); чата и сообщения нет.',
-        'Поиск по названию, компании, человеку и описанию; фильтр «Продукты» / «Услуги».'
-      ],
-      rules: [
-        'Без заказов, отзывов, цен и точек на карте (D-37, AC-EXPO-08).',
-        'Подпись: «участники рассказывают о себе в интро; реклама запрещена» (FR-FEED-06).',
-        'Свой продукт отмечен «вы», кнопки знакомства у него нет; повторная заявка тому же человеку блокируется (как в F3): «Заявка на знакомство отправлена».',
-        'Срезается первым при недостатке бюджета (D-52, «услуги участников»); тогда продукты остаются в профиле компании.'
-      ],
-      depends: ['D-33', 'D-37', 'D-38', 'D-52', 'FR-PPL-03 (заявка на знакомство)']
-    },
-    html(ctx) {
-      const st = ctx.state;
-      if (!st.kind) st.kind = 'all';
-      const kinds = [['all', 'Все'], ['продукт', 'Продукты'], ['услуга', 'Услуги']].map(k =>
-        '<button class="chip' + (st.kind === k[0] ? ' on' : '') + '" data-act="h9-kind" data-arg="' + k[0] + '">' + k[1] + '</button>').join('');
-      return '<div class="scr">' +
-        D.head({ eyebrow: 'Маркетплейс', title: 'Продукты участников', sub: 'Что предлагают участники фестиваля',
-          paren: paren('участники рассказывают о себе в интро; реклама запрещена') }) +
-        segs('H1') + switchRail('pr') +
-        '<div class="mkt-search"><input class="input" type="search" id="h9-q" placeholder="Продукт, услуга, компания, человек" value="' + esc(st.q || '') + '" aria-label="Поиск по продуктам участников"></div>' +
-        '<div class="chip-rail mkt-rail">' + kinds + '</div>' +
-        '<div class="mkt-body" id="h9-list">' + prodList(st) + '</div></div>';
-    },
-    mount(host) {
-      const inp = host.querySelector('#h9-q');
-      if (inp) inp.addEventListener('input', () => {
-        const st = D.st('H9'); st.q = inp.value;
-        const box = host.querySelector('#h9-list'); if (box) box.innerHTML = prodList(st);
-      });
-    }
+    meta: Object.assign({}, h1def.meta, { title: 'H9 · Продукты и услуги' }),
+    html(ctx) { D.st('H1').kind = 'pr'; return h1def.html(ctx); },
+    mount: h1def.mount
   });
-  D.action('h9-kind', el => { D.st('H9').kind = el.dataset.arg; D.rerender(); });
-  D.action('h9-reset', () => { const s = D.st('H9'); s.kind = 'all'; s.q = ''; D.rerender(); });
 
   /* «Предложить знакомство»: лист с причиной и подтверждением кнопкой; чата в приложении нет (D-33), заявка уходит человеку на рассмотрение */
   D.action('h9-ask', el => {
@@ -714,25 +720,25 @@
       depends: ['D-37', 'D-38', 'D-39']
     },
     html(ctx) {
-      if (ctx.param && !F.product(ctx.param)) return notFound('Маркетплейс', 'Продукт не найден', 'Такого продукта или услуги нет: откройте его из списка «Продукты участников».', 'H9', 'К продуктам участников');
+      if (ctx.param && !F.product(ctx.param)) return notFound('КипяТОЛК', 'Продукт не найден', 'Такого продукта или услуги нет: откройте его из каталога.', 'H1', 'К каталогу');
       const p = F.product(ctx.param || 'pr01');
       const r = prodPerson(p);
-      if (r.own && ownHidden()) return notFound('Маркетплейс', 'Продукт не найден', 'Ваши продукты скрыты настройками видимости: включите показ профиля или уровень компании в «Приватности» (L6).', 'H9', 'К продуктам участников');
+      if (r.own && ownHidden()) return notFound('КипяТОЛК', 'Продукт не найден', 'Ваши продукты скрыты настройками видимости: включите показ профиля или уровень компании в «Приватности» (L6).', 'H1', 'К каталогу');
       const others = (F.productsOf(r.company.id) || []).filter(o => o.id !== p.id);
       const acts = introAct(p, r, 'btn-block mkt-p-btn');
       const personRow = r.own
         ? '<div class="mkt-row"><div class="grow"><div class="r-title">' + esc(ME.name) + ' (вы)</div><div class="r-sub">владелец компании</div></div></div>'
         : (r.person ? '<button class="mkt-row" data-go="F2/' + r.person.id + '"><div class="grow"><div class="r-title">' + esc(r.person.name) + '</div><div class="r-sub">' + esc(r.person.role) + '</div></div>' + icon('chevR') + '</button>' : '');
       return '<div class="scr">' +
-        D.head(Object.assign({ eyebrow: (p.kind === 'услуга' ? 'Услуга участника' : 'Продукт участника'), title: p.name.length > 30 ? '<span class="mkt-h-long">' + esc(p.name) + '</span>' : esc(p.name), sub: esc(r.company.name) }, backOpt('H9'))) +
+        D.head(Object.assign({ eyebrow: (p.kind === 'услуга' ? 'Услуга участника' : 'Продукт участника'), title: p.name.length > 30 ? '<span class="mkt-h-long">' + esc(p.name) + '</span>' : esc(p.name), sub: esc(r.company.name) }, backOpt('H1'))) +
         '<div class="mkt-body">' +
-        '<div class="card mkt-p-card"><div class="mkt-meta">' + tag(p.kind) + (p.task ? tag(p.task, 'accent') : '') + '</div>' +
+        '<div class="card mkt-p-card"><div class="mkt-meta">' + tag(p.kind) + ((p.tasks || []).length ? tag((p.tasks || []).map(taskNm).join(' · '), 'accent') : '') + '</div>' +
         '<div class="mkt-text">' + esc(p.short) + '</div>' +
         '<div class="mkt-site-row">' + icon('link') + '<span class="mkt-prod-site">' + esc(p.site) + '</span></div>' +
         '<button class="btn btn-ghost btn-sm mkt-site-btn" data-act="h10-site">Открыть сайт</button></div>' +
         (acts ? '<div class="mkt-acts">' + acts + '</div>' : '') +
         '<div class="card"><div class="mkt-card-h">Компания и человек</div><div class="mkt-rows">' +
-        '<button class="mkt-row" data-go="F12/' + esc(r.company.id) + '"><div class="grow"><div class="r-title">' + esc(r.company.name) + '</div><div class="r-sub">' + esc(r.company.industry) + '</div></div>' + icon('chevR') + '</button>' +
+        '<button class="mkt-row" data-go="F12/' + esc(r.company.id) + '"><div class="grow"><div class="r-title">' + esc(r.company.name) + '</div><div class="r-sub">' + esc(companyLine(r.company)) + '</div></div>' + icon('chevR') + '</button>' +
         personRow + '</div></div>' +
         (others.length ? '<div class="card"><div class="mkt-card-h">Ещё у компании</div><div class="mkt-rows">' +
           others.map(o => '<button class="mkt-row" data-go="H10/' + o.id + '"><div class="grow"><div class="r-title">' + esc(o.name) + '</div><div class="r-sub">' + esc(o.kind) + '</div></div>' + icon('chevR') + '</button>').join('') + '</div></div>' : '') +
@@ -747,20 +753,20 @@
   reg('H3', {
     tab: 'H1',
     meta: {
-      title: 'H3 · Мой список «Изучить»',
+      title: 'H3 · Изучить',
       role: 'Гость, участник',
       fr: ['FR-EXPO-04', 'FR-EXPO-05', 'FR-EXPO-09'],
       ac: ['AC-EXPO-03', 'AC-EXPO-07'],
       what: [
-        'Сегмент «Мой список» вкладки «Маркетплейс»: изученные решения по порядку добавления, у каждого статус (хочу посетить, посетил, связаться), заметка, «+ Путь», «Убрать».',
+        'Список «Изучить» (единственное место «Мой список», открывается с экрана «Мой путь»): компании по порядку добавления, у каждой статус (хочу посетить, посетил, связаться), заметка, «+ Путь», «Убрать».',
         'Вкладка «Сохранено»: предложения, сохранённые в H6.',
-        'Пустое состояние и переход в «Маршрут по Экспо» (H4).'
+        'Пустое состояние и переход в «Маршрут по стендам» (H4).'
       ],
       rules: [
-        '«Изучить» из каталога (H1), карточки (H2) и схемы (H8) добавляет решение сюда и в маршрут по Экспо.',
+        '«Изучить» из каталога (H1), карточки (H2) и схемы (H8) добавляет компанию сюда и в маршрут по стендам.',
         'Отметка посещения сканированием метки стенда (H7) ставит статус «посетил».',
         'Список синхронизируется между устройствами и работает без сети (AC-EXPO-03); в демо хранится на экране.',
-        'У решений платного размещения («Экспо+», «Премиум») под названием тег пакета и метка «на площадке»; у пакета «Экспо» меток нет.'
+        'Меток пакета и платного размещения нет: приоритет выражается только порядком в каталоге (D-70).'
       ],
       depends: ['D-37', 'FR-EXPO-07']
     },
@@ -773,8 +779,8 @@
         const e = ex(id), cur = s.status[id] || STATUSES[0], g = planSt(e);
         return '<div class="card mkt-li"><div class="mkt-li-h"><span class="pill-count">' + (i + 1) + '</span>' +
           '<div class="grow"><button class="mkt-li-name" data-go="H2/' + id + '">' + esc(e.name) + '<span class="mkt-li-what"> · ' + esc(e.what) + '</span></button>' +
-          '<div class="r-sub">' + esc(g[0] + ' · ' + g[1]) + ' · ' + esc(e.cluster) + '</div>' +
-          (isPaid(e) ? '<div class="mkt-meta mkt-li-tags">' + packTags(e) + '</div>' : '') + '</div></div>' +
+          '<div class="r-sub">' + esc(g[0] + ' · ' + g[1]) + ' · ' + esc(taskTags(e)) + '</div>' +
+          '</div></div>' +
           '<div class="mkt-li-row"><button class="chip' + (cur === STATUSES[0] ? '' : ' on') + '" data-act="h3-status" data-arg="' + id + '" aria-label="Статус: ' + esc(cur) + '. Нажмите, чтобы сменить">' + esc(cur) + '</button>' +
           pathBtn('stand', id, { cls: 'btn-sm' }) + '</div>' +
           (s.notes[id] ? '<div class="cap">заметка: ' + esc(s.notes[id]) + '</div>' : '') +
@@ -790,16 +796,15 @@
       }).join('');
       const empty = (t, txt, btn) => '<div class="empty topo-host">' + D.topo() + '<div class="e-title">' + t + '</div><div class="e-text">' + txt + '</div>' + (btn || '') + '</div>';
       return '<div class="scr">' +
-        D.head({ eyebrow: 'Маркетплейс', title: 'Мой список', sub: 'Изученные решения и статусы', paren: paren('список попадает в маршрут по Экспо') }) +
-        segs('H3') +
+        D.head(Object.assign({ eyebrow: 'Мой путь', title: 'Изучить', sub: 'Компании, которые вы хотите посмотреть', paren: paren('список попадает в маршрут по стендам') }, backOpt('B1'))) +
         '<div class="chip-rail mkt-rail">' +
         '<button class="chip' + (st.tab === 'study' ? ' on' : '') + '" data-act="h3-tab" data-arg="study">Изучить · ' + list.length + '</button>' +
         '<button class="chip' + (st.tab === 'saved' ? ' on' : '') + '" data-act="h3-tab" data-arg="saved">Сохранено · ' + saved.length + '</button></div>' +
         '<div class="mkt-body">' +
         (st.tab === 'study'
-          ? (items || empty('Список пуст', 'Нажмите «Изучить» в карточке решения, и оно появится здесь.', '<button class="btn btn-secondary mkt-empty-btn" data-go="H1">К решениям</button>')) +
-            (list.length ? '<button class="btn btn-primary btn-block" data-go="H4">' + icon('route') + 'Построить маршрут по Экспо</button>' +
-              '<button class="btn btn-secondary btn-block" data-go="H8">Показать на схеме Экспо</button>' : '')
+          ? (items || empty('Список пуст', 'Нажмите «Изучить» в карточке компании, и она появится здесь.', '<button class="btn btn-secondary mkt-empty-btn" data-go="H1">К каталогу</button>')) +
+            (list.length ? '<button class="btn btn-primary btn-block" data-go="H4">' + icon('route') + 'Построить маршрут по стендам</button>' +
+              '<button class="btn btn-secondary btn-block" data-go="H8">Показать на схеме стендов</button>' : '')
           : (savedRows ? '<div class="card mkt-prod-card"><div class="mkt-rows">' + savedRows + '</div></div>'
             : empty('Ничего не сохранено', 'Сохранённые предложения участникам появятся здесь.', '<button class="btn btn-secondary mkt-empty-btn" data-go="H6">К предложениям</button>'))) +
         '</div></div>';
@@ -814,7 +819,7 @@
     D.toast('Статус: ' + next);
   });
 
-  /* ================= H4 Маршрут по Экспо ================= */
+  /* ================= H4 Маршрут по стендам ================= */
   /* Порядок обхода — жадный по схеме от главного входа (AC-EXPO-04). Переход: 2 минуты и больше, по расстоянию на схеме;
      остановка на стенде — параметр демо (предложение, согласовать). */
   const VISIT_MIN = 5;
@@ -856,19 +861,19 @@
   reg('H4', {
     tab: 'H1',
     meta: {
-      title: 'H4 · Маршрут по Экспо',
+      title: 'H4 · Маршрут по стендам',
       role: 'Гость, участник',
       fr: ['FR-EXPO-05', 'FR-MAP-04'],
       ac: ['AC-EXPO-04'],
       what: [
         'Маршрут по стендам из списка «Изучить»: схема с номерами точек, порядок обхода списком, время перехода между стендами и общее время.',
         'Старт у главного входа Экспо; при изменении списка маршрут перестраивается.',
-        'Пустое состояние, переходы в карточку решения (H2), на схему Экспо (H8) и на карту.'
+        'Пустое состояние, переходы в карточку решения (H2), на схему стендов (H8) и на карту.'
       ],
       rules: [
         'Порядок — жадный обход по схеме от главного входа (последовательность не длиннее жадного, AC-EXPO-04).',
         'Время перехода считается по расстоянию на схеме, от двух минут; на стенд заложено ' + VISIT_MIN + ' минут (параметр демо, согласовать).',
-        'События КипяTALK экспонентов из списка «Изучить» подсвечены в расписании КипяTALK (FR-EXPO-05): метка «в вашем списке «Изучить»».'
+        'События КипяТОЛК экспонентов из списка «Изучить» подсвечены в расписании КипяТОЛК (FR-EXPO-05): метка «в вашем списке «Изучить»».'
       ],
       depends: ['план Экспо', 'список «Изучить» (H3)']
     },
@@ -884,7 +889,7 @@
           icon('chevR') + '</button>';
       }).join('');
       return '<div class="scr">' +
-        D.head(Object.assign({ eyebrow: esc(NOW.dateLong), title: 'Маршрут по Экспо',
+        D.head(Object.assign({ eyebrow: esc(NOW.dateLong), title: 'Маршрут по стендам',
           sub: n ? n + ' ' + D.plural(n, ['стенд', 'стенда', 'стендов']) + ' · около ' + total + ' мин' : 'Список «Изучить» пока пуст',
           paren: paren('время обхода с переходами между зонами') }, backOpt('H3'))) +
         '<div class="mkt-body">' +
@@ -892,125 +897,62 @@
           ? '<div class="mkt-expo">' + routeSVG(route) + '</div>' +
             '<div class="card mkt-prod-card">' + secTitle('Порядок обхода').replace('class="sec-title"', 'class="sec-title mkt-st-t"') + steps + '</div>' +
             '<div class="banner">' + icon('clock') + '<div class="cap">Старт: главный вход Экспо. На каждый стенд заложено ' + VISIT_MIN + ' минут, переходы считаются по схеме.</div></div>' +
-            '<div class="mkt-btn-row"><button class="btn btn-secondary" data-go="H8">Схема Экспо</button><button class="btn btn-secondary" data-go="E3/congress">На карте</button></div>'
+            '<div class="mkt-btn-row"><button class="btn btn-secondary" data-go="H8">Схема стендов</button><button class="btn btn-secondary" data-go="E3/congress">На карте</button></div>'
           : '<div class="empty topo-host">' + D.topo() + '<div class="e-title">Маршрута пока нет</div><div class="e-text">Добавьте решения в «Изучить», и обход построится сам.</div>' +
             '<button class="btn btn-primary mkt-empty-btn" data-go="H1">К решениям</button></div>') +
         '</div></div>';
     }
   });
 
-  /* ================= H5 КипяTALK ================= */
-  function miniSVG() {
-    return '<svg class="mkt-mini" viewBox="0 0 330 84" role="img" aria-label="Зона КипяTALK на схеме Экспо">' +
-      '<rect class="r" x="0" y="0" width="108" height="84" rx="12"/><text x="12" y="36">ЗОНЫ 1–3</text><text class="sm" x="12" y="56">стенды</text>' +
-      '<rect class="r lit" x="116" y="0" width="134" height="84" rx="12"/><text class="lit" x="128" y="36">КИПЯTALK</text><text class="sm" x="128" y="56">столы, воркшопы</text>' +
-      '<rect class="r" x="258" y="0" width="72" height="84" rx="12"/><text x="268" y="36">МИТАПЫ</text><text class="sm" x="268" y="56">запись</text></svg>';
-  }
-  /* Карточка события: одна кнопка записи; запись создаёт пункт «Мой путь» (accepted), отдельной кнопки «+ Путь» у КипяTALK нет.
-     У прошедшего события мест нет — только «Прошёл». Контраст прошедших не гасится прозрачностью (стиль .past в market.css). */
-  function ktCard(k) {
-    const i = ktInfo(k), e = ex(k.ex);
-    const pct = Math.min(100, Math.round((k.signed + (i.booked ? 1 : 0)) / k.cap * 100));
-    let main;
-    if (i.past) main = '<span class="btn btn-ghost mkt-kt-state">Прошёл</span>';
-    else if (i.booked) main = '<button class="btn btn-secondary is-on" data-act="h5-ask" data-arg="' + esc(i.key) + '">' + icon('check') + 'Вы записаны</button>' + ktPathLink(k);
-    else if (i.full) main = '<span class="btn btn-ghost mkt-kt-state">Мест нет</span>';
-    else main = '<button class="btn btn-primary" data-act="h5-ask" data-arg="' + esc(i.key) + '">Записаться</button>';
-    return '<div class="kt-card' + (i.past ? ' past' : '') + '"><div class="kt-time"><div class="kt-t">' + esc(k.time) + '</div><div class="kt-till">до ' + esc(ktEnd(k)) + '</div></div>' +
-      '<div class="kt-main"><div class="kt-kind">' + esc(ktKind(k)) + '</div><div class="kt-title">' + esc(capFirst(ktName(k))) + '</div>' +
-      (e ? '<button class="kt-host" data-go="H2/' + k.ex + '">Ведёт: ' + esc(e.name) + '</button>' : '') +
-      (inStudy(k.ex) ? '<div class="mkt-kt-flag">' + tag('в вашем списке «Изучить»', 'accent') + '</div>' : '') +
-      (i.past ? '' : '<div class="kt-seats"><div class="kt-bar"><i style="width:' + pct + '%"></i></div><span class="kt-seat-txt">' + esc(ktSeats(k, i)) + '</span></div>') +
-      '<div class="mkt-kt-btns">' + main + '</div></div></div>';
-  }
+  /* ================= H5 Воркшопы и круглые столы: переход в «Программу» (волна 3, пакет C1) =================
+     Записи в каталоге КипяТОЛК нет (D-67, замечание Миши): расписание, места и кнопка «Записаться» живут в «Программе» (карточка сессии C3).
+     Экран остался переходом: зоны КипяТОЛК открывают «Программу» с фильтром зала и зоны, воркшопы компаний ведут в карточки сессий. */
+  const ZONE_HINT = { rt: 'Круглые столы и экспертные разговоры', mentor: 'Менторские встречи', meetups: 'Митапы и знакомства', workshop: 'Воркшопы компаний' };
+  const dayLabel = d => { const x = (F.DAYS || []).find(y => y.id === d); return x ? d + ' · ' + x.week : d; };
+  const zoneName = id => { const z = ((F.DICT || {}).ZONES_KT || []).find(y => y.id === id); return z ? z.name : ''; };
+  const sessionPlace = s => { const h = F.hall ? F.hall(s.hall) : null; return [h ? h.name : '', zoneName(s.zone)].filter(Boolean).join(' · '); };
+  const companyWorkshops = id => (F.SESSIONS || []).filter(s => s.exhibitor && (!id || s.exhibitor === id))
+    .sort((a, b) => (a.day + a.time).localeCompare(b.day + b.time) || (a.id < b.id ? -1 : 1));
+  const wkRow = s => '<button class="kt-wk" data-go="C3/' + s.id + '"><span class="grow"><span class="kt-wk-t">' + esc(s.title) + '</span>' +
+    '<span class="kt-wk-s">' + esc(s.day + ' · ' + s.time + ' · ' + sessionPlace(s)) + '</span></span>' + icon('chevR') + '</button>';
 
   reg('H5', {
     tab: 'H1',
     meta: {
-      title: 'H5 · КипяTALK',
+      title: 'H5 · Воркшопы и круглые столы',
       role: 'Гость, участник',
-      fr: ['FR-EXPO-06', 'FR-EXPO-10', 'FR-EXPO-09'],
+      fr: ['RW-KT-01', 'RW-KT-03'],
       ac: ['AC-EXPO-07'],
       what: [
-        'Сегмент «КипяTALK»: расписание круглых столов и воркшопов экспонентов по дням, зона на схеме Экспо, ссылки на план этажа и карту.',
-        'У каждого события: время, ведущий-экспонент (ссылка на H2), «осталось N из M», запись по кнопке с подтверждением в листе.',
-        'Запись создаёт пункт «Мой путь» (статус «принято», FIX.pathAdd), отмена записи убирает его (FIX.pathRemove), повторная запись пункт не дублирует; ссылка «В «Мой путь»» ведёт в таймлайн дня.',
-        'Запись уменьшает «осталось N из M», отмена возвращает место; события, которые уже прошли, помечены «Прошёл», мест у них не показано. События экспонентов из «Изучить» отмечены.'
+        'Переход из каталога КипяТОЛК: четыре зоны малых форматов и митапов, воркшопы компаний по дням.',
+        'Зона открывает «Программу» с фильтром зала и зоны; воркшоп открывает карточку сессии, где есть «Записаться».'
       ],
       rules: [
-        'Круглые столы и воркшопы КипяTALK живут только здесь и в карточке экспонента, в «Программу» не входят (FR-PROG-14).',
-        'КипяTALK ведут экспоненты пакета «Премиум»: три окна по 30 минут, группы 8–10 человек (D-27, D-40).',
-        'Запись не превышает ёмкость (AC-EXPO-07); место закреплено до начала, при неявке бронь снимается за 10 минут до старта (в демо не моделируется).',
-        'Одно состояние: пункт пути — единственная запись о том, что человек идёт на событие; места считаются отдельным счётчиком. Если пункт убрать в «Мой путь», запись считается снятой и место возвращается.',
-        'Менторских встреч здесь нет: они в «Программе» у спикеров.'
+        'Записи на воркшопы и круглые столы в каталоге нет: одна запись живёт в «Программе» (карточка сессии, лист ожидания, «Мой путь»).',
+        'Числа мест участнику не показываются (D-67); КипяТОЛК — площадка без сцены.'
       ],
-      depends: ['D-27', 'D-36', 'D-40', 'FR-BOOK-10']
+      depends: ['D-67', 'RW-KT-01…03']
     },
-    html(ctx) {
-      const st = ctx.state;
-      st.day = st.day || NOW.day;
-      const items = F.KIPATALK.filter(k => k.day === st.day).sort((a, b) => a.time.localeCompare(b.time));
-      const dayChips = F.DAYS.map(d => {
-        const n = F.KIPATALK.filter(k => k.day === d.id).length;
-        return '<button class="chip' + (d.id === st.day ? ' on' : '') + '" data-act="h5-day" data-arg="' + d.id + '">' + esc(d.label) + (n ? ' · ' + n : '') + '</button>';
-      }).join('');
+    html() {
+      const zones = (F.DICT.ZONES_KT || []).map(z => '<button class="mkt-row" data-act="kt-zone" data-arg="' + z.id + '"><div class="grow"><div class="r-title">' + esc(z.name) + '</div>' +
+        '<div class="r-sub">' + esc(ZONE_HINT[z.id] || '') + '</div></div>' + icon('chevR') + '</button>').join('');
+      const byDay = {};
+      companyWorkshops().forEach(s => { (byDay[s.day] = byDay[s.day] || []).push(s); });
+      const days = Object.keys(byDay).sort().map(d => '<div class="mkt-sec">' + secTitle(esc(dayLabel(d))) + '</div>' +
+        '<div class="card"><div class="mkt-rows">' + byDay[d].map(wkRow).join('') + '</div></div>').join('');
       return '<div class="scr">' +
-        D.head({ eyebrow: esc(NOW.dateLong), title: 'КипяTALK', sub: 'Круглые столы и воркшопы экспонентов', paren: paren('запись держит место за вами') }) +
-        segs('H5') +
-        '<div class="chip-rail mkt-rail">' + dayChips + '</div>' +
+        D.head(Object.assign({ eyebrow: 'КипяТОЛК', title: 'Воркшопы и столы', sub: 'Расписание и запись — в «Программе»' }, backOpt('H1'))) +
         '<div class="mkt-body">' +
-        '<div class="card mkt-kt-zone"><div class="mkt-kt-zone-h">' + icon('pin') + 'Зона КипяTALK · Конгресс-центр, 1-й этаж</div>' + miniSVG() +
-        '<div class="mkt-kt-links"><button class="btn btn-secondary btn-sm" data-go="H8">Схема Экспо</button><button class="btn btn-secondary btn-sm" data-go="E2">План этажа</button><button class="btn btn-secondary btn-sm" data-go="E3/congress">На карте</button></div></div>' +
-        '<div class="card mkt-kt-card">' +
-        (items.length ? items.map(ktCard).join('')
-          : '<div class="empty"><div class="e-title">В этот день событий нет</div><div class="e-text">Выберите другой день: события есть 26, 27 и 28 февраля.</div></div>') +
-        '</div>' +
-        '<div class="banner">' + icon('info') + '<div class="cap">КипяTALK ведут экспоненты пакета «Премиум»: три окна по 30 минут, группы 8–10 человек. Менторские встречи — в «Программе» у спикеров.</div></div>' +
+        '<div class="banner info">' + icon('info') + '<div class="cap">КипяТОЛК — площадка без сцены: четыре зоны малых форматов и митапов. Записаться можно в карточке сессии в «Программе».</div></div>' +
+        '<div class="mkt-sec">' + secTitle('Зоны') + '</div><div class="card"><div class="mkt-rows">' + zones + '</div></div>' + days +
         '</div></div>';
     }
   });
-  D.action('h5-day', el => { D.st('H5').day = el.dataset.arg; D.rerender(); });
-  /* Запись и отмена — через лист с подтверждением (создаёт запись, меняет расписание и «Мой путь») */
-  D.action('h5-ask', el => {
-    const k = ktByKey(el.dataset.arg); if (!k) return;
-    const i = ktInfo(k), e = ex(k.ex), when = k.day + ' · ' + k.time + '–' + ktEnd(k);
-    if (i.past) return;
-    if (i.booked) {
-      D.openSheet('<div class="mkt-sheet"><div class="sheet-title">Отменить запись</div>' +
-        '<div class="mkt-sh-t">' + esc(ktKind(k) + ': ' + ktName(k)) + '</div>' +
-        '<div class="mkt-sh-s">' + esc(when) + ' · ведёт ' + esc(e.name) + '</div>' +
-        '<div class="banner info">' + icon('info') + '<div class="cap">Место вернётся в список: станет «осталось ' + (i.left + 1) + ' из ' + k.cap + '». Пункт уйдёт из «Мой путь».</div></div>' +
-        '<button class="btn btn-primary btn-block" data-act="h5-unbook" data-arg="' + esc(i.key) + '">Отменить запись</button>' +
-        '<button class="btn btn-ghost btn-block" data-act="sheet-close">Оставить запись</button></div>');
-      return;
-    }
-    const clash = ktClash(k);
-    D.openSheet('<div class="mkt-sheet"><div class="sheet-title">Запись на КипяTALK</div>' +
-      '<div class="mkt-sh-t">' + esc(ktKind(k) + ': ' + ktName(k)) + '</div>' +
-      '<div class="mkt-sh-s">' + esc(when) + ' · ведёт ' + esc(e.name) + ' · зона КипяTALK, Конгресс-центр</div>' +
-      '<div class="banner info">' + icon('info') + '<div class="cap">Сейчас ' + esc(ktSeats(k, i)) + '. После записи останется ' + (i.left - 1) + ' из ' + k.cap + '. Запись появится в «Мой путь» как принятый пункт.</div></div>' +
-      (clash ? '<div class="banner warn">' + icon('alert') + '<div class="cap">Пересекается с пунктом «' + esc(clash.title) + '» (' + esc(clash.time + '–' + fmtT(toMin(clash.time) + (clash.dur || 30))) + '). Записаться можно, конфликт покажет «Мой путь».</div></div>' : '') +
-      '<button class="btn btn-primary btn-block" data-act="h5-book" data-arg="' + esc(i.key) + '">Записаться</button>' +
-      '<button class="btn btn-ghost btn-block" data-act="sheet-close">Не сейчас</button></div>');
-  });
-  D.action('h5-book', el => {
-    const k = ktByKey(el.dataset.arg); if (!k) return;
-    const i = ktInfo(k);
-    if (i.booked || i.full || i.past) { D.closeSheet(); return; }
-    const it = F.pathAdd('kipatalk', k.ex, { day: k.day, time: k.time });   /* идемпотентно: уже добавленный пункт не дублируется */
-    D.closeSheet();
-    if (!it) { D.toast('Не удалось записаться: событие не найдено'); return; }
-    ktBooked()[i.key] = true;
-    D.rerender();
-    D.toast('Вы записаны на КипяTALK, пункт добавлен в «Мой путь»', 2800);
-  });
-  D.action('h5-unbook', el => {
-    const k = ktByKey(el.dataset.arg), it = k && ktPath(k);
-    delete ktBooked()[el.dataset.arg];
-    if (it) F.pathRemove(it.id);
-    D.closeSheet();
-    D.rerender();
-    D.toast('Запись отменена, пункт убран из «Мой путь»', 2800);
+  /* зона КипяТОЛК → «Программа» с фильтром зала и зоны (общее состояние фильтра программы D.st('_prog').f) */
+  D.action('kt-zone', el => {
+    const z = el.dataset.arg;
+    D.st('_prog').f = { day: 'all', halls: ['congress'], zones: z ? [z] : [] };
+    location.hash = '#/C1';
   });
 
   /* ================= H6 Предложения ================= */
@@ -1045,7 +987,7 @@
           '<button class="mkt-lk" data-act="h6-save" data-arg="' + o.id + '">' + (isSaved ? icon('check') + 'Сохранено' : 'Сохранить') + '</button></div></div></div>';
       }).join('');
       return '<div class="scr">' +
-        D.head(Object.assign({ eyebrow: 'Маркетплейс', title: 'Предложения', sub: 'Предложения участникам на сегодня', paren: paren('публикуются после модерации') }, backOpt('H1'))) +
+        D.head(Object.assign({ eyebrow: 'КипяТОЛК', title: 'Предложения', sub: 'Предложения участникам на сегодня', paren: paren('публикуются после модерации') }, backOpt('H1'))) +
         '<div class="mkt-body"><div class="card mkt-prod-card"><div class="list">' + rows + '</div></div>' +
         '<button class="btn btn-secondary btn-block" data-go="H3">Сохранённые: Мой список</button></div></div>';
     }
@@ -1080,12 +1022,12 @@
     },
     html(ctx) {
       const st = ctx.state;
-      if (ctx.param && !ex(ctx.param)) return notFound('Экспо', 'Стенд не найден', 'Такого стенда нет на схеме Экспо: откройте его из каталога решений.', 'H8', 'К схеме Экспо');
+      if (ctx.param && !ex(ctx.param)) return notFound('КипяТОЛК', 'Стенд не найден', 'Такого стенда нет на схеме: откройте его из каталога.', 'H8', 'К схеме стендов');
       const id = ctx.param || F.STAND_CHECK.ex;
       const e = ex(id), g = planSt(e), x = ext(id);
       const seen = (st.seen || (st.seen = {}))[id];
       return '<div class="scr">' +
-        D.head(Object.assign({ eyebrow: 'Экспо · ' + esc(g[0]), title: 'Стенд ' + esc(g[1]), sub: esc(e.name), paren: paren('метка привязана к стенду') }, backOpt('H2/' + id))) +
+        D.head(Object.assign({ eyebrow: 'Стенд · ' + esc(g[0]), title: 'Стенд ' + esc(g[1]), sub: esc(e.name), paren: paren('метка привязана к стенду') }, backOpt('H2/' + id))) +
         '<div class="mkt-body">' +
         '<div class="scan-stage"><div class="scan-frame"><i class="c"></i></div><div class="scan-hint">Наведите камеру на метку стенда ' + esc(g[1]) + '</div></div>' +
         (seen

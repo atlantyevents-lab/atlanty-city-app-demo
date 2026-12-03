@@ -327,3 +327,39 @@
 .onb-next .btn { align-self: stretch; margin-top: 6px; }
 .onb-next-t { font-size: 17px; font-weight: 700; line-height: 1.3; }
 .onb-step-v { font-size: 13.5px; font-weight: 600; line-height: 1.35; margin-top: 4px; overflow-wrap: anywhere; }
+
+/* A0 «Привет»: hero-текст, компактные выгоды 2×2, липкая нижняя кнопка.
+   .topo-host поднимает прямых детей в position:relative (app.css) — футер возвращаем в sticky. */
+.scr.topo-host > .onb-foot { position: sticky; }
+.onb-hero .onb-body { gap: 8px; }
+.onb-hero-t {
+  font-family: var(--font-display); font-weight: 700; font-size: 30px; line-height: 1.08;
+  letter-spacing: .02em; text-transform: uppercase;
+}
+.onb-hero-s { font-size: 13.5px; color: var(--ink-dim); line-height: 1.45; margin-top: 4px; }
+.onb-ben { display: grid; grid-template-columns: 1fr 1fr; gap: 6px 10px; padding: 10px 12px; }
+.onb-ben-i { display: flex; gap: 6px; align-items: flex-start; font-size: 12px; line-height: 1.3; color: var(--ink-dim); }
+.onb-ben-i .onb-ben-ck { flex: none; margin-top: 1px; color: var(--accent-text); display: inline-flex; }
+.onb-ben-i .onb-ben-ck .ic { width: 14px; height: 14px; }
+.onb-hero .onb-lnk { font-size: 12px; padding: 2px 0; min-height: 34px; }
+.onb-hero .u4-card { min-height: 0; padding: 12px 12px 10px; gap: 3px; }
+.onb-hero .u4-card-s { display: none; }
+.onb-hero .u4-card-t { font-size: 13.5px; line-height: 1.25; }
+.onb-hero .u4-card-ic { width: 20px; height: 20px; margin-bottom: 2px; }
+.onb-hero .u4-card-ic .ic, .onb-hero .u4-card-ic svg { width: 20px; height: 20px; }
+@media (max-width: 360px) {
+  /* A0: сетка блоков остаётся 2×3 — экран обязан уместиться без прокрутки */
+  .onb-hero .u4-cgrid { grid-template-columns: 1fr 1fr; }
+}
+
+.onb-hero .onb-end { height: 8px; }
+
+/* A0: строка о данных — обычный текст, акцент только у ссылки (правка по снимку W2-B) */
+.onb-hero .onb-data { color: var(--ink); font-weight: 400; }
+.onb-data-l { color: var(--accent-text); font-weight: 600; }
+
+/* A9/A10: строка выбранной задачи с формулировкой (RW-GOAL) */
+.onb-phrase { border: 1px solid var(--line); border-radius: 12px; padding: 10px 12px; margin-bottom: 8px; background: var(--surface); }
+.onb-phrase-h { display: flex; align-items: center; gap: 8px; margin-bottom: 6px; }
+.onb-phrase-h .onb-dom-t { flex: 1; min-width: 0; font-weight: 600; }
+.onb-phrase .counter { display: block; text-align: right; font-size: 11px; color: var(--ink-dim); margin-top: 2px; }

@@ -9,7 +9,7 @@
   const BAY_WIN = { w: 36.511, s: 56.5835, e: 36.529, n: 56.5995 };
 
   /* Переключатель видов карты. Карта больше не вкладка: вход из шапки и из переходов Программы
-     и Маркетплейса, «назад» в шапке E1/E6/E7 ведёт по истории (backHist). Чтобы переключение
+     и КипяТОЛКа, «назад» в шапке E1/E6/E7 ведёт по истории (backHist). Чтобы переключение
      видов не засоряло историю, оно заменяет текущую запись (location.replace). */
   function segMap(active) {
     const segs = [['E1', 'Курорт'], ['E6', 'Бухта']];
@@ -25,7 +25,7 @@
 
   /* метки точек для листа: id метки -> что здесь и какие залы программы рядом */
   const PIN_INFO = {
-    pin_bay: { what: 'Главная бухта: набережная, яхт-клуб, Эрбелия (основной отель) и Рэдиссон. По решению заказчика: Эрбелия = залы Эдельвейс и Магнолия; Рэдиссон = Баллрум (Б) и (С); Конгресс-центр = КипяTALK, Дойбица, Соболь и Шоша.', halls: ['congress', 'doybitsa', 'sobol', 'shosha', 'ballroomB', 'ballroomS', 'edelveis', 'magnolia'] },
+    pin_bay: { what: 'Главная бухта: набережная, яхт-клуб, Эрбелия (основной отель) и Рэдиссон. По решению заказчика: Эрбелия = залы Эдельвейс и Магнолия; Рэдиссон = Баллрум (Б) и (С); Конгресс-центр = КипяТОЛК, Дойбица, Соболь и Шоша.', halls: ['congress', 'doybitsa', 'sobol', 'shosha', 'ballroomB', 'ballroomS', 'edelveis', 'magnolia'] },
     pin_yacht: { what: 'Яхт-клуб и причалы. В программе фестиваля залы не привязаны — активности и сервисы курорта.', halls: [] },
     pin_family: { what: 'Семейный парк. В программе фестиваля залы не привязаны — активности и сервисы курорта.', halls: [] },
     pin_banya: { what: 'Бани и причал. В программе фестиваля залы не привязаны — активности и сервисы курорта.', halls: [] },
@@ -131,7 +131,7 @@
         'Данные карты — OpenStreetMap (ODbL), атрибуция на экране.',
         'Положения меток — по данным проекта; расстояния «пешком» — демо-расчёт 4,5 км/ч.',
         'Планы корпусов (O-06) будут позже — это карта территории, не план зданий.',
-        'Карта не вкладка (D-36): вход из значка в шапке и из переходов Программы и Маркетплейса; «назад» в шапке E1, E6, E7 ведёт по истории; панель вкладок видна без активной вкладки.'
+        'Карта не вкладка (D-36): вход из значка в шапке и из переходов Программы и КипяТОЛКа; «назад» в шапке E1, E6, E7 ведёт по истории; панель вкладок видна без активной вкладки.'
       ],
       depends: ['O-06', 'D-36']
     },
@@ -371,7 +371,7 @@
       const label = lab ? lab.text : id;
       const noCoord = !['radisson', 'residences', 'ryabina', 'erbelia', 'aquapark', 'marina', 'yacht_main'].includes(id);
       /* карточка точки: соответствие отель ↔ залы по решению заказчика (Эрбелия = Эдельвейс + Магнолия,
-         Рэдиссон = Баллрумы, Конгресс-центр = КипяTALK + Дойбица + Соболь + Шоша; Бревис и Рябина без залов) */
+         Рэдиссон = Баллрумы, Конгресс-центр = КипяТОЛК + Дойбица + Соболь + Шоша; Бревис и Рябина без залов) */
       const hallFor = { radisson: ['ballroomB', 'ballroomS'], congress: ['congress', 'doybitsa', 'sobol', 'shosha'], erbelia: ['edelveis', 'magnolia'], brevis: [], ryabina: [] };
       const hIds = hallFor[id] || [];
       const halls = hIds.map(x => F.hall(x)).filter(Boolean);
@@ -474,7 +474,7 @@
       fr: ['FR-MAP-01'],
       ac: ['AC-MAP-01'],
       what: [
-        'Демонстрационная схема Конгресс-центра с переключателем этажей: 1-й этаж — КипяTALK и выставка, 2-й — Дойбица, Соболь, Шоша.',
+        'Демонстрационная схема Конгресс-центра с переключателем этажей: 1-й этаж — КипяТОЛК и выставка, 2-й — Дойбица, Соболь, Шоша.',
         'Подпись: «схема демонстрационная, планы корпусов будут позже».'
       ],
       rules: [
@@ -489,7 +489,7 @@
       const fl = F.CONGRESS_FLOORS.find(f => f.id === st.fl);
       const chips = F.CONGRESS_FLOORS.map(f =>
         '<button class="chip' + (f.id === st.fl ? ' on' : '') + '" data-act="e2-floor" data-arg="' + f.id + '">' + esc(f.label) + '</button>').join('');
-      /* переходы из схемы и списка: залы -> E3, Выставка -> H1, КипяTALK -> H5 */
+      /* переходы из схемы и списка: залы -> E3, Выставка -> H1, КипяТОЛК -> H5 */
       const ROOM_LINK = { stage: 'E3/congress', expo: 'H1', kiptalk: 'H5', doybitsa: 'E3/doybitsa', sobol: 'E3/sobol', shosha: 'E3/shosha' };
       const rooms = fl.rooms.map(r => {
         const link = ROOM_LINK[r.id];
@@ -548,7 +548,7 @@
       fr: ['FR-MAP-03'],
       ac: ['AC-MAP-03'],
       what: [
-        'Карточка зала: название, где на карте, вместимость, расписание на сегодня.',
+        'Карточка зала: название, где на карте, расписание на сегодня.',
         'Кнопки «Маршрут» и «На карте».'
       ],
       rules: [
@@ -577,9 +577,10 @@
           (next ? ' · далее ' + esc(next.time) + ' ' + esc(next.title) : '')
         : next ? 'Ближайшее — ' + esc(next.time) + ' ' + esc(next.title)
         : 'Сессий на сейчас нет';
-      const capTxt = h.cap == null ? (h.capNote || 'по записи') : 'до ' + h.cap + ' ' + D.plural(h.cap, ['места', 'мест', 'мест']);
+      /* вместимость зала участнику не показывается (волна 3): вместо числа — примечание зала или «по записи» */
+      const capTxt = h.capNote || h.note || '';
       return '<div class="scr">' +
-        D.head({backHist:true, eyebrow:'Точка · ' + esc(h.place.split(',')[0]), title:esc(h.name), sub:esc(h.place) + ' · ' + esc(capTxt), paren:paren('сегодня в этом зале — ' + sess.length + ' ' + D.plural(sess.length, ['событие', 'события', 'событий']))}) +
+        D.head({backHist:true, eyebrow:'Точка · ' + esc(h.place.split(',')[0]), title:esc(h.name), sub:esc(h.place) + (capTxt ? ' · ' + esc(capTxt) : ''), paren:paren('сегодня в этом зале — ' + sess.length + ' ' + D.plural(sess.length, ['событие', 'события', 'событий']))}) +
         '<div style="padding:0 20px;display:flex;flex-direction:column;gap:14px">' +
         '<div class="card accent-edge"><div class="card-head"><div><div class="cap">Сейчас и дальше</div>' +
         '<div class="card-title" style="margin-top:2px">' + nowTxt + '</div></div></div>' +

@@ -1,6 +1,6 @@
 /* Пункты пути, версии и альтернативы (PATH_ITEMS, PATH_VERSIONS, PATH_ALTS). Каркас F0b, наполнение S2. Расширяет window.FIX (Object.assign). Схемы — design/04_REBUILD_V3.md, часть 5. */
 /* Наполнение F0b. Подключается после data/fixtures.js (fx_shared.js не нужен при загрузке).
-   Демо-момент: 27.02, 11:10; человек — ME (владелец демо, данные fixtures.js), цели G2 и G6, запрос «Масштабирование».
+   Демо-момент: 27.02, 11:10; человек — ME (владелец демо, данные fixtures.js), цели «Рост и рынки» и «Окружение», задача «Масштабировать бизнес».
 
    Пункт пути: { id, type, ref, day, time, dur, hall, place, title, reason: {kind, text}, source, status, paid?, taskKind? }
    Типы и значение ref:
@@ -28,11 +28,11 @@
   if (!FIX || !FIX.SESSIONS) { throw new Error('fx_path.js: сначала подключите data/fixtures.js'); }
 
   /* ---------- причины (каждый раз новый объект) ---------- */
-  /* goal — код домена (G2, G6): текст причины читается живьём через PS.whyText (PS.goalTitle), здесь только запасной вариант */
+  /* goal — id большой цели словаря (growth, circle…): текст причины читается живьём через PS.whyText, здесь только запасной вариант */
   function why(kind, text, goal) { var o = { kind: kind, text: text }; if (goal) { o.goal = goal; } return o; }
-  function g2() { return why('goal', 'ваша цель: Вырасти и масштабировать бизнес', 'G2'); }
-  function g6() { return why('goal', 'ваша цель: Окружение: партнёры, клиенты, связи', 'G6'); }
-  function rq() { return why('request', 'ваш запрос: Масштабирование'); }
+  function g2() { return why('goal', 'ваша цель: Рост и рынки', 'growth'); }
+  function g6() { return why('goal', 'ваша цель: Окружение', 'circle'); }
+  function rq() { return why('request', 'ваш запрос: Масштабировать бизнес'); }
   function on() { return why('onsite', 'на площадке'); }
   function me() { return why('self', 'вы добавили'); }
   function ov(t) { return why('overlap', 'общее: ' + t); }
@@ -44,15 +44,13 @@
     return o;
   }
 
-  var CONGRESS = 'КипяTALK';
-
   var PATH_ITEMS = [
     /* ---------- 27.02, демо-день (18 пунктов), сейчас 11:10 ---------- */
     pi('pi01', 'session', 's2701', '27.02', '09:00', 60, 'edelveis', 'Эдельвейс',
       'Атланты говорят: как устроен день', on(), 'org', 'skipped'),
     pi('pi02', 'task', 's2704', '27.02', '09:20', 5, null, 'в приложении',
       'Подтвердить запись на гостиную в 11:35', me(), 'ai', 'done', { taskKind: 'confirm' }),
-    pi('pi03', 'session', 's2702', '27.02', '10:00', 60, 'congress', CONGRESS,
+    pi('pi03', 'session', 's2702', '27.02', '10:00', 60, 'edelveis', 'Эдельвейс',
       'Кейс: маржа в логистике — считаем честно', me(), 'self', 'done'),
     pi('pi04', 'task', 'r1', '27.02', '11:15', 5, null, 'в приложении',
       'Ответить на заявку: Ольга Мартынова', g6(), 'ai', 'suggested', { taskKind: 'reply' }),
@@ -82,13 +80,13 @@
       'Практикум: переговоры о цене — разбор живых кейсов', me(), 'self', 'booked'),
     pi('pi17', 'networking', 'fp12', '27.02', '18:15', 30, 'edelveis', 'Холл Эдельвейса, у кофе-точки',
       'Встреча участников: франшиза и поставщики', me(), 'feed', 'accepted'),
-    pi('pi18', 'leisure', 's2715', '27.02', '19:00', 90, 'congress', CONGRESS,
-      'Вечерний нетворкинг: бар у Конгресс-центра', g6(), 'ai', 'suggested'),
+    pi('pi18', 'leisure', 's2715', '27.02', '19:00', 90, 'edelveis', 'Эдельвейс',
+      'Вечерний нетворкинг: бар основного отеля', g6(), 'ai', 'suggested'),
 
     /* ---------- 26.02, день 1 (прошёл) ---------- */
-    pi('pi19', 'session', 's2602', '26.02', '10:30', 60, 'congress', CONGRESS,
+    pi('pi19', 'session', 's2602', '26.02', '09:00', 60, 'ballroomB', 'Баллрум (Б)',
       'Кейс: сеть складов выросла с 3 до 11 точек за два года', me(), 'self', 'done'),
-    pi('pi20', 'kipatalk', 'ex01', '26.02', '11:30', 30, 'congress', 'Конгресс-центр · КипяTALK',
+    pi('pi20', 'kipatalk', 'ex01', '26.02', '11:30', 30, 'congress', 'Конгресс-центр · КипяТОЛК',
       'Круглый стол: WMS без боли — с чего начать', rq(), 'ai', 'done', { paid: true }),
     pi('pi21', 'practice', 's2603', '26.02', '12:00', 60, 'doybitsa', 'Дойбица',
       'Практикум: считаем юнит-экономику за 60 минут', me(), 'self', 'replaced'),
@@ -102,9 +100,9 @@
       'Welcome-встреча: как устроен фестиваль', on(), 'org', 'done'),
     pi('pi25', 'networking', 's2502', '25.02', '15:00', 60, 'ballroomB', 'Баллрум (Б)',
       'Нетворкинг заезда: знакомимся до старта', g6(), 'ai', 'done'),
-    pi('pi26', 'session', 's2505', '25.02', '16:30', 90, 'congress', CONGRESS,
+    pi('pi26', 'session', 's2505', '25.02', '16:30', 90, 'edelveis', 'Эдельвейс',
       'Экскурсия по экспо-зоне: план на три дня', g2(), 'ai', 'done'),
-    pi('pi27', 'session', 's2503', '25.02', '18:30', 120, 'congress', CONGRESS,
+    pi('pi27', 'session', 's2503', '25.02', '18:30', 120, 'edelveis', 'Эдельвейс',
       'Вечер открытия: слово основателей', on(), 'org', 'done'),
 
     /* ---------- 28.02, день 3 (впереди) ---------- */
@@ -112,7 +110,7 @@
       'Утренняя зарядка и дыхание', ov('бег и горные лыжи'), 'ai', 'suggested'),
     pi('pi29', 'networking', 'fp13', '28.02', '10:45', 30, 'edelveis', 'Лобби основного отеля',
       'Встреча участников: упаковка и логистика', me(), 'feed', 'accepted'),
-    pi('pi30', 'session', 's2818', '28.02', '11:30', 60, 'congress', CONGRESS,
+    pi('pi30', 'session', 's2818', '28.02', '12:00', 60, 'ballroomB', 'Баллрум (Б)',
       'Дискуссия: второй бизнес после первого — когда', g2(), 'ai', 'suggested'),
     pi('pi31', 'mentor', 'levin', '28.02', '14:00', 30, 'magnolia', 'Магнолия · стол 3',
       'Менторская встреча: Роман Левин', ov('логистика и склады'), 'ai', 'suggested'),
@@ -149,15 +147,17 @@
   var BASE = ['pi02', 'pi03', 'pi04', 'pi05', 'pi06', 'pi07', 'pi08', 'pi10', 'pi12', 'pi13', 'pi15', 'pi16', 'pi17',
               'pi19', 'pi20', 'pi22', 'pi23', 'pi24', 'pi25', 'pi26', 'pi27', 'pi29', 'pi33', 'pi34', 'pi35'];
 
+  /* версии привязаны к вариантам планировщика path.VARIANTS (W3-B): pv01 — «Максимум бизнеса»,
+     pv02 — «Отдых и семья», pv03 — «Баланс» (вариант по умолчанию) */
   var PATH_VERSIONS = [
-    { id: 'pv01', name: 'Максимум бизнеса', labels: ['Бизнес'],
-      desc: 'Сессии, стенды и встречи по вашей цели и запросу; нетворкинг и досуг сверх принятых вами в путь не добавляются.',
+    { id: 'pv01', name: 'Максимум бизнеса', variant: 'max_biz', labels: ['biz'],
+      desc: 'Сессии, стенды и встречи по вашей цели и запросу; деловых пунктов в дне больше, досуг — только выбранный вами.',
       items: BASE.concat(['pi14', 'pi30', 'pi31']) },
-    { id: 'pv02', name: 'Больше знакомств', labels: ['Бизнес', 'Развлечения'],
-      desc: 'Кофе, встречи и вечерние форматы; деловых сессий меньше.',
+    { id: 'pv02', name: 'Отдых и семья', variant: 'leisure', labels: ['family', 'fun', 'sport'],
+      desc: 'Семья, отдых и sport-утро в приоритете; деловых сессий в дне не больше трёх.',
       items: BASE.concat(['pi14', 'pi18', 'pi31', 'pi32']) },
-    { id: 'pv03', name: 'Сбалансированный', labels: ['Бизнес', 'Развлечения', 'Спорт'], isDefault: true,
-      desc: 'Бизнес-программа и знакомства плюс утренняя зарядка и вечерние форматы.',
+    { id: 'pv03', name: 'Баланс', variant: 'balance', labels: ['biz', 'fun', 'sport'], isDefault: true,
+      desc: 'Деловая программа, знакомства и немного отдыха и sport: набор дня собирает планировщик.',
       items: BASE.concat(['pi14', 'pi18', 'pi28', 'pi30']) }
   ];
 
@@ -195,7 +195,7 @@
     { id: 'pa02', type: 'session', ref: 's27023', title: 'Кейс: выход в новый город за 90 дней',
       reason: g2(),
       conflict: { kind: 'overlap', with: 'pi06', text: 'пересекается с вашей записью: экспертная гостиная в 11:35' },
-      day: '27.02', time: '11:30', dur: 60, hall: 'congress', place: CONGRESS },
+      day: '27.02', time: '12:00', dur: 60, hall: 'edelveis', place: 'Эдельвейс' },
     { id: 'pa03', replaces: 'pi09', type: 'person', ref: 'p14', title: 'Кофе: Денис Воронов, ТрансЛайн',
       reason: ov('логистика и автопарк'),
       conflict: { kind: 'overlap', with: 'pi07', text: 'пересекается с практикумом «Юнит-экономика» (запись на 12:30)' },
@@ -203,7 +203,7 @@
     { id: 'pa04', replaces: 'pi07', type: 'session', ref: 's27028', title: 'Дискуссия: partner-каналы — с кем идти в рост',
       reason: g2(),
       conflict: { kind: 'overlap', with: 'pi12', text: 'пересекается со встречей на стенде «ТехноСклад» в 14:00' },
-      day: '27.02', time: '13:30', dur: 60, hall: 'congress', place: CONGRESS },
+      day: '27.02', time: '13:30', dur: 60, hall: 'ballroomB', place: 'Баллрум (Б)' },
     { id: 'pa05', replaces: 'pi14', type: 'session', ref: 's27040', title: 'Экспертная гостиная: переговоры с закупками',
       reason: ov('работа с закупщиками'),
       conflict: { kind: 'transit', with: 'pi13', text: 'после встречи с покупателем до начала остаётся 0 минут, на переход нужно 13' },
@@ -214,8 +214,7 @@
       day: '27.02', time: '15:30', dur: 30, hall: 'magnolia', place: 'Магнолия · стол 2' },
     { id: 'pa07', replaces: 'pi30', type: 'session', ref: 's2802', title: 'Кейс: как «КлиентПоток» сократил цикл сделки вдвое',
       reason: g2(),
-      conflict: { kind: 'overlap', with: 'pi29', text: 'пересекается со встречей «упаковка и логистика» в 10:45' },
-      day: '28.02', time: '10:30', dur: 60, hall: 'congress', place: CONGRESS },
+      day: '28.02', time: '09:00', dur: 60, hall: 'ballroomB', place: 'Баллрум (Б)' },
     { id: 'pa08', replaces: 'pi15', type: 'session', ref: 's2711', title: 'Экспертная гостиная: выход на новые регионы',
       reason: g2(),
       conflict: { kind: 'seats', text: 'мест нет: вы третий в листе ожидания' },
@@ -232,7 +231,7 @@
     { id: 'pa10', type: 'kipatalk', ref: 'ex02', title: 'Круглый стол: воронка B2B за 30 минут',
       reason: ov('продажи B2B'), paid: true,
       conflict: { kind: 'overlap', with: 'pi06', text: 'пересекается с вашей записью: экспертная гостиная в 11:35' },
-      day: '27.02', time: '12:00', dur: 30, hall: 'congress', place: 'Конгресс-центр · КипяTALK' },
+      day: '27.02', time: '12:00', dur: 30, hall: 'congress', place: 'Конгресс-центр · КипяТОЛК' },
     { id: 'pa11', replaces: 'pi34', type: 'practice', ref: 's27025', title: 'Практикум: тест нового рынка на $500',
       reason: g2(),
       conflict: { kind: 'overlap', with: 'pi15', text: 'пересекается с менторской встречей: Елена Сорока в 16:00' },
@@ -486,7 +485,7 @@
       (FIX.KIPATALK || []).forEach(function (k) { if (!kt && k.ex === ref && (!o.day || k.day === o.day) && (!o.time || k.time === o.time)) { kt = k; } });
       if (!kt) { return null; }
       ent = kt;
-      d = { day: kt.day, time: kt.time, dur: kt.dur, hall: null, place: 'КипяTALK · Экспо', title: kt.title };
+      d = { day: kt.day, time: kt.time, dur: kt.dur, hall: null, place: 'КипяТОЛК · Экспо', title: kt.title };
     } else if (type === 'stand') {
       var xe = FIX.exhibitor && FIX.exhibitor(ref);
       if (!xe) { return null; }

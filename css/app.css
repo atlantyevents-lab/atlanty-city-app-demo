@@ -189,7 +189,7 @@ code { font-family: var(--font-text); font-size: .92em; background: var(--surfac
 .pg-block.ovl { padding-right: 26px; } /* место под значок «!» справа, чтобы не закрывал название */
 .pg-legend { display: flex; gap: 14px; flex-wrap: wrap; padding: 8px 20px 0; font-size: 12px; color: var(--ink-dim); }
 .pg-legend i { display: inline-block; width: 10px; height: 10px; border-radius: 3px; margin-right: 5px; vertical-align: -1px; }
-/* строка ссылок-чипов (рычаг, формат → фильтр) */
+/* строка ссылок-чипов (задача, формат → фильтр) */
 .link-chips { display: flex; gap: 8px; flex-wrap: wrap; }
 .link-chips .chip { cursor: pointer; }
 a.chip-link, .chip-link { color: var(--accent-text); }
@@ -898,7 +898,7 @@ body.sheet-open .toast { bottom: auto; top: 64px; }
 .f1-tag.hb { background: var(--accent-soft); color: var(--accent-text); }
 .f1-chev { flex: none; display: flex; align-items: center; color: var(--ink-dim); }
 
-/* H5 КипяTALK: время | контент, кнопка записи на всю ширину */
+/* H5 КипяТОЛК: время | контент, кнопка записи на всю ширину */
 .kt-card { display: flex; gap: 12px; padding: 12px 0; }
 .kt-card + .kt-card { border-top: 1px solid var(--line); }
 .kt-time { flex: none; width: 52px; text-align: left; }

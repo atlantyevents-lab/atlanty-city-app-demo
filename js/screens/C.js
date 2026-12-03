@@ -1,6 +1,6 @@
 /* Блок C — «Программа» v3 (раздел S3): C1 список, C2 фильтры, C3 карточка сессии, C4 избранное, C5 спикер, C6 изменение расписания, C7 сетка.
    Общие вещи раздела (состояние записей и избранного, фильтр, карточка сессии, кнопка «+ Путь», шапка видов) собраны здесь и отдаются файлу D.js через D.prog.
-   Состояние: D.st('_prog').f — фильтр (ключи: day, halls, speakers, levers, formats, practices, labels, q, booked, avail, fav);
+   Состояние: D.st('_prog').f — фильтр (ключи: day, halls, speakers, tasks, formats, practices, labels, q, booked, avail, fav);
    D.st('_book') — записи на сессии; D.st('_fav') — избранное и выбор в окнах («Выберите одну»).
    Данные и правила — data/fx_program.js (canBook, bookCheck, canCancel, sessionState); «+ Путь» — общий контракт data/fx_path.js (data-act="path-add"). */
 (function () {
@@ -23,6 +23,12 @@
   const lastName = nm => String(nm).trim().split(/\s+/).slice(-1)[0];
   /* название зала: у «Зоны митапов» полное по заданию, у остальных короткое (одно написание во всех видах) */
   const hallLabel = h => (h.id === 'meetups' ? h.name : (h.short || h.name));
+  /* словарь v4: задачи сессий и экспертиза спикеров — id, метки — id; показываем названия */
+  const dictNm = (kind, id) => (F.dict ? F.dict.name(kind, id) : id);
+  const taskNm = id => dictNm('TASKS', id);
+  const labelNm = id => dictNm('LABELS', id);
+  const taskLine = s => (s.tasks || []).map(taskNm).join(', ');
+  const expLine = sp => (sp.expertise || []).map(taskNm).join(', ');
   const ACCESS_TEXT = { biz_fc: 'только Бизнес и Первый класс', fc: 'только Первый класс', sat: 'только программа «Спутник»' };
   const accessText = s => ACCESS_TEXT[s.access] || 'по тарифу';
   const mentorParam = (key, day, time) => 'm_' + key + '_' + day.replace('.', '') + '_' + time.replace(':', '');
@@ -103,16 +109,273 @@
   const dayEyebrow = () => (pf().day === 'all' ? 'Все дни' : DAY_LONG[pf().day]) + ' · ' + F.ME.tariff;
 
   function practiceSet() { return (pf().practices || []); }
+
+  /* ---------- фильтр: шесть измерений единого листа (W3-A) ----------
+     Задача · Метка сферы · Формат · День · Зал и зона · Время суток.
+     Ключи pf(): day, tasks, labels, formats, halls, zones, dayparts; поиск q живёт вне листа.
+     zones — зоны КипяТОЛК (rt, mentor, meetups, workshop) по полю сессии zone;
+     dayparts — части дня DICT.DAYPARTS по времени начала. Рычагов и отдельных переключателей нет. */
+  const MANAGED = ['day', 'tasks', 'labels', 'formats', 'halls', 'zones', 'dayparts'];
+  const ARR_KEYS = ['tasks', 'labels', 'formats', 'halls', 'zones', 'dayparts'];
+  const dictList = kind => ((F.dict && F.dict[kind]) || F[kind.toUpperCase()] || []);
+  const zoneName = id => { const z = dictList('ZONES_KT').filter(x => x.id === id)[0]; return z ? z.name : id; };
+  const daypartInfo = id => dictList('DAYPARTS').filter(x => x.id === id)[0] || null;
+  const inDaypartIds = (time, ids) => {
+    const m = tmin(time);
+    return (ids || []).some(id => { const d = daypartInfo(id); return d && m >= tmin(d.from) && m < tmin(d.to); });
+  };
+
+  function normDraft(d) {
+    d = d || {};
+    const out = { day: d.day || '', tasks: [], labels: [], formats: [], halls: [], zones: [], dayparts: [] };
+    ARR_KEYS.forEach(k => { out[k] = (d[k] || []).slice(); });
+    return out;
+  }
+  /* черновик листа открывается с текущим фильтром */
+  function draftFromPf() {
+    const f = pf(), d = { day: f.day || 'all' };
+    ARR_KEYS.forEach(k => { d[k] = (f[k] || []).slice(); });
+    return normDraft(d);
+  }
+  function draftChips(d) {
+    const out = [];
+    (d.tasks || []).forEach(t => out.push('Задача: ' + taskNm(t)));
+    (d.labels || []).forEach(l => out.push('Метка: ' + labelNm(l)));
+    (d.formats || []).forEach(x => out.push(x));
+    if (d.day && d.day !== 'all') { const dd = (F.DAYS || []).filter(x => x.id === d.day)[0]; out.push('День: ' + (dd ? dd.label + ' ' + dd.week : d.day)); }
+    (d.halls || []).forEach(h => { const x = F.hall(h); out.push(x ? hallLabel(x) : h); });
+    (d.zones || []).forEach(z => out.push(zoneName(z)));
+    (d.dayparts || []).forEach(z => { const x = daypartInfo(z); out.push(x ? x.name : z); });
+    return out;
+  }
+
+  /* разделы фильтра — единый источник для листа и страницы C2 */
+  function filterSections(f) {
+    const has = (a, v) => (a || []).indexOf(v) >= 0;
+    const pubFormats = [];
+    Object.keys(F.FORMAT_GROUPS_PANEL || {}).forEach(g => {
+      (F.FORMAT_GROUPS_PANEL[g] || []).forEach(x => {
+        if (pubFormats.indexOf(x) < 0 && (!F.FORMAT_INFO[x] || F.FORMAT_INFO[x].public)) { pubFormats.push(x); }
+      });
+    });
+    Object.keys(F.FORMAT_INFO || {}).forEach(x => { if (F.FORMAT_INFO[x].public && pubFormats.indexOf(x) < 0) { pubFormats.push(x); } });
+    return [
+      { id: 'task', title: 'Задача', items: dictList('TASKS').map(t => ({ id: t.id, label: t.name, on: has(f.tasks, t.id) })) },
+      { id: 'label', title: 'Метка сферы', items: dictList('LABELS').map(l => ({ id: l.id, label: l.name, on: has(f.labels, l.id) })) },
+      { id: 'format', title: 'Формат', items: pubFormats.map(x => ({ id: x, label: x, on: has(f.formats, x) })) },
+      { id: 'day', title: 'День', items: [{ id: 'all', label: 'Все дни', on: f.day === 'all' || !f.day }]
+        .concat((F.DAYS || []).map(d => ({ id: d.id, label: d.label + ' ' + d.week, on: f.day === d.id }))) },
+      { id: 'place', title: 'Зал и зона', items:
+        (F.HALLS || []).map(h => ({ id: 'h:' + h.id, label: hallLabel(h), note: h.capNote || '', on: has(f.halls, h.id) }))
+        .concat(dictList('ZONES_KT').map(z => ({ id: 'z:' + z.id, label: z.name, note: z.id === 'mentor' ? 'по записи' : '', on: has(f.zones, z.id) }))) },
+      { id: 'daypart', title: 'Время суток', items: dictList('DAYPARTS').map(d => ({ id: d.id, label: d.name, on: has(f.dayparts, d.id) })) }
+    ];
+  }
+
+  /* живой счётчик «Показать N»: фильтр-аргумент с подменёнными измерениями листа */
+  function sheetCount(from, d) {
+    const norm = normDraft(d), a = filterArg();
+    MANAGED.forEach(k => { delete a[k]; });
+    a.day = norm.day || F.NOW.day;
+    ARR_KEYS.forEach(k => { if (norm[k].length) { a[k] = norm[k].slice(); } });
+    if (from === 'C7' && a.day === 'all') { a.day = F.NOW.day; }
+    if (from === 'C4') {
+      a.fav = true;
+      const list = F.progFilter(a);
+      const ments = mentorBookings(a.day === 'all' ? 'all' : a.day, a).length;
+      return windowsOf(list).length + ments;
+    }
+    if (from === 'D1') { return D.prog.mentorCountFor ? D.prog.mentorCountFor(a) : (D.prog.mentorCount ? D.prog.mentorCount() : 0); }
+    if (from === 'C7') { return F.progFilter(a).length + mentorBookings(a.day, a).length; }
+    return F.progFilter(a).length;
+  }
+
+  /* ---------- «Кто идёт» (RW-PROG-05): набор seedGoing, вид going ---------- */
+  let GOING = null;
+  function goingData() {
+    if (GOING !== null) { return GOING || null; }
+    const A = F.logic && F.logic.attendance, AD = F.logic && F.logic.adapters;
+    if (!A || !AD || typeof A.seedGoing !== 'function' || typeof A.going !== 'function') { GOING = false; return null; }
+    const ids = Object.keys((F.PPL && F.PPL.EXT) || {});
+    const seed = A.seedGoing(AD.sessionsOf(), ids, 'atlanty-w3a');
+    const consent = {};
+    (seed.consent || []).forEach(id => { consent[id] = true; });
+    const profiles = {};
+    ids.forEach(id => { const p = AD.profileOf(id); if (p) { p.showAttendance = !!consent[id]; profiles[id] = p; } });
+    const me = AD.profileOf('me');
+    if (me) { profiles.me = me; }
+    GOING = { going: seed.going || {}, profiles: profiles, viewer: me || null };
+    return GOING;
+  }
+  function goingInfo(s) {
+    const d = goingData();
+    if (!d || !d.viewer) { return null; }
+    const ids = (d.going[s.id] || []).slice();
+    if (isBookedNow(s.id) && ids.indexOf('me') < 0) { ids.push('me'); }
+    const cf = D.circle ? D.circle.filter(ids.filter(x => x !== 'me')) : null;
+    const kept = cf && cf.effective ? ids.filter(x => x === 'me' || cf.ids.indexOf(x) >= 0) : ids;
+    if (!kept.length) { return { count: 0, shown: [], namesVisible: false, introduce: [], note: null }; }
+    return F.logic.attendance.going(s, d.viewer, kept, d.profiles);
+  }
+  function goingName(id) { const d = goingData(), p = d && d.profiles[id]; return p ? p.name : id; }
+  /* подпись числа идущих: «идёт 1 человек» / «идут N человека» */
+  const goingCount = n => n === 1 ? 'идёт 1 человек' : 'идут ' + n + ' ' + pl(n, ['человек', 'человека', 'человек']);
+  /* вид «Кто идёт» на карточке (design/07): стопка до 6 аватаров 28 px с перекрытием 8 px и «+N»,
+     подпись «идут N, среди них…», ниже «С кем познакомиться» — до трёх человек с причиной.
+     Ниже порога min_visible имён нет вовсе: только число и причина (note из attendance.going). */
+  function goingRow(s) {
+    const g = goingInfo(s);
+    if (!g || !g.count) { return ''; }
+    if (!g.namesVisible) {
+      return '<button class="prg-going" data-act="c3-going" data-arg="' + s.id + '" aria-label="Кто идёт: ' + g.count + '">' +
+        icon('user') + '<span class="prg-going-n">' + esc(goingCount(g.count)) + ' · имена скрыты</span>' +
+        icon('chevR', 'prg-going-c') + '</button>';
+    }
+    const d = goingData();
+    const av = g.shown.map(id => { const p = d.profiles[id]; return p ? D.avatar(p.name, 'xs') : ''; }).join('');
+    const extra = Math.max(0, g.count - g.shown.length);
+    const intro = g.introduce || [];
+    const names = intro.map(x => goingName(x.id).split(' ')[0]);
+    const introRows = intro.map(x =>
+      '<div class="prg-gi"><span class="prg-gi-n">' + esc(goingName(x.id)) + '</span><span class="prg-gi-r">' + esc(x.reasonText) + '</span></div>').join('');
+    return '<div class="prg-goingbox">' +
+      '<button class="prg-going" data-act="c3-going" data-arg="' + s.id + '" aria-label="Кто идёт: ' + g.count + '">' +
+      (av ? '<span class="prg-going-av avatar-stack">' + av + '</span>' : '') +
+      (extra > 0 ? '<span class="prg-going-plus">+' + extra + '</span>' : '') +
+      '<span class="prg-going-n">' + esc(goingCount(g.count)) + (names.length ? ', среди них ' + esc(names.join(', ')) : '') + '</span>' +
+      icon('chevR', 'prg-going-c') + '</button>' +
+      (introRows ? '<div class="prg-gi-list"><div class="cap">С кем познакомиться</div>' + introRows + '</div>' : '') +
+      '</div>';
+  }
+  /* лист «Идут (N)»: аватар, имя и второстепенная строка (причина знакомства или сфера), причина скрытия имён */
+  function personSphere(id) {
+    const d = goingData(), p = d && d.profiles[id], bs = p && (p.businesses || []).filter(b => b && b.sphere);
+    const b = bs && (bs.filter(x => x.main)[0] || bs[0]);
+    return b ? (F.dict && F.dict.name ? F.dict.name('SPHERES', b.sub || b.sphere) : '') : '';
+  }
+  function goingSheet(s) {
+    const g = goingInfo(s);
+    if (!g) { return; }
+    const introById = {};
+    (g.introduce || []).forEach(x => { introById[x.id] = x; });
+    const rows = (g.shown || []).map(id => {
+      const p = goingData().profiles[id], x = introById[id];
+      const sub = x ? x.reasonText : (personSphere(id) || 'участник фестиваля');
+      return '<div class="prg-goingrow">' + D.avatar(p ? p.name : id, 'sm') +
+        '<div class="grow"><b>' + esc(goingName(id)) + '</b><div class="cap">' + esc(sub) + '</div></div></div>';
+    }).join('');
+    D.openSheet('<div class="sheet-title">Идут (' + g.count + ')</div>' +
+      (D.circle && D.circle.active() ? '<div class="cr-bar"><span class="cr-chip cr-chip-open">' + esc(D.circle.chipText()) + '</span></div>' : '') +
+      '<div class="card"><div class="card-title">' + esc(s.title) + '</div>' +
+      '<div class="cap">' + esc(s.time) + ' · ' + esc(hallLabel(F.hall(s.hall))) + '</div></div>' +
+      (g.namesVisible
+        ? (rows ? '<div class="card" style="margin-top:10px;padding:4px 14px">' + rows + '</div>' : '') +
+          ((g.introduce || []).length ? '<div style="margin-top:12px"><div class="cap" style="margin-bottom:6px">С кем познакомиться</div><div class="card" style="padding:4px 14px">' +
+            (g.introduce || []).map(x => '<div class="prg-goingrow"><div class="grow"><b>' + esc(goingName(x.id)) + '</b><div class="cap">' + esc(x.reasonText) + '</div></div></div>').join('') + '</div></div>' : '')
+        : '<div class="banner" style="margin-top:10px">' + icon('info') + '<div class="cap">' + esc(g.note ? g.note.text : 'Имена скрыты') + '</div></div>') +
+      '<button class="btn btn-ghost btn-block" data-act="sheet-close">Закрыть</button>');
+  }
+  D.action('c3-going', el => { const s = F.session(el.dataset.arg); if (s) { goingSheet(s); } });
+
+  /* ---------- лист фильтров (W3-A): черновик → «Показать N» → pf() ---------- */
+  const sheetState = () => D.st('_progSheet');
+  function progSheetHTML() {
+    const st = sheetState(), from = st.from || 'C1';
+    const norm = normDraft(st.draft);
+    const pseudo = { day: norm.day || 'all', tasks: norm.tasks, labels: norm.labels, formats: norm.formats,
+      halls: norm.halls, zones: norm.zones, dayparts: norm.dayparts };
+    const sections = filterSections(pseudo).map(s => ({
+      id: s.id, title: s.title,
+      items: s.items.map(it => { const o = { id: it.id, label: it.label, on: it.on }; if (it.note) { o.note = it.note; } return o; })
+    }));
+    return UI4.filterSheet({
+      title: 'Фильтры',
+      applied: draftChips(norm).slice(0, 8),
+      sections: sections,
+      apply: { label: 'Показать ' + sheetCount(from, st.draft) },
+      reset: { label: 'Сбросить' }
+    });
+  }
+  function progSheetSyncUI() {
+    const st = sheetState(), w = st.wrap;
+    if (!w) { return; }
+    const ab = w.querySelector('.u4-fsheet-apply');
+    if (ab) { ab.textContent = 'Показать ' + sheetCount(st.from, st.draft); }
+    const ch = w.querySelector('.u4-fsheet-chips');
+    if (ch) {
+      ch.innerHTML = draftChips(normDraft(st.draft)).slice(0, 8).map(c => '<span class="chip on">' + esc(c) + '</span>').join('');
+    }
+  }
+  function progFpill(sec, id, on, t) {
+    const st = sheetState();
+    if (!st.draft) { return; }
+    if (sec === 'day') {
+      st.draft.day = on ? id : 'all';
+      const w = st.wrap;
+      if (w) {
+        w.querySelectorAll('[data-u4-fpill^="day|"]').forEach(el => {
+          const on2 = el.getAttribute('data-u4-fpill') === 'day|' + st.draft.day;
+          el.classList.toggle('on', on2);
+          el.setAttribute('aria-checked', on2 ? 'true' : 'false');
+        });
+      }
+    } else {
+      const KEYMAP = { task: 'tasks', label: 'labels', format: 'formats', daypart: 'dayparts' };
+      const key = sec === 'place' ? (id.charAt(0) === 'h' ? 'halls' : 'zones') : (KEYMAP[sec] || sec);
+      const vid = sec === 'place' ? id.slice(2) : id;
+      const arr = st.draft[key] || (st.draft[key] = []);
+      const i = arr.indexOf(vid);
+      if (on && i < 0) { arr.push(vid); } else if (!on && i >= 0) { arr.splice(i, 1); }
+      if (t) { t.classList.toggle('on', on); t.setAttribute('aria-checked', on ? 'true' : 'false'); }
+    }
+    progSheetSyncUI();
+  }
+  function progFsheet(action) {
+    const st = sheetState();
+    if (!st.draft) { D.closeSheet(); return; }
+    if (action === 'reset') {
+      st.draft = { day: 'all' };
+      const w = st.wrap, fs = w && w.querySelector('.u4-fsheet');
+      if (fs) { fs.outerHTML = progSheetHTML(); }
+      progSheetSyncUI();
+      return;
+    }
+    const d = normDraft(st.draft), f = pf();
+    MANAGED.forEach(k => { delete f[k]; });
+    if (d.day) { f.day = d.day; }
+    ARR_KEYS.forEach(k => { if (d[k].length) { f[k] = d[k].slice(); } });
+    touchFilter();
+    if (st.page) { go(st.from || 'C1'); return; }
+    D.closeSheet(); D.rerender();
+  }
+  function openFilterSheet(from) {
+    const st = sheetState();
+    st.from = from || 'C1';
+    st.page = false;
+    pg().from = st.from;
+    st.draft = draftFromPf();
+    UI4.sheet(progSheetHTML(), w => {
+      st.wrap = w;
+      /* «Сбросить»/«Показать N» в листе ловит boot UI4.sheet через w._u4fsheet;
+         onFsheet здесь не нужен — будет двойной вызов progFsheet */
+      w._u4fsheet = progFsheet;
+      UI4.mount(w, { onFpill: progFpill });
+      progSheetSyncUI();
+    });
+  }
+
   function activeChips() {
     const f = pf(), out = [];
     (f.halls || []).forEach(h => { const x = F.hall(h); out.push(['halls', h, x ? hallLabel(x) : h]); });
+    (f.zones || []).forEach(z => out.push(['zones', z, zoneName(z)]));
     (f.speakers || []).forEach(k => { const p = F.speaker(k); out.push(['speakers', k, p ? p.name : k]); });
-    (f.levers || []).forEach(l => out.push(['levers', l, l]));
+    (f.tasks || []).forEach(t => out.push(['tasks', t, taskNm(t)]));
     (f.formats || []).forEach(x => out.push(['formats', x, x]));
     const pr = practiceSet();
     if (pr.length === F.PRACTICES.length) { out.push(['practices', '*', 'Практики']); }
     else { pr.forEach(x => out.push(['practices', x, 'Практика: ' + x])); }
-    (f.labels || []).forEach(l => out.push(['labels', l, 'Метка: ' + l]));
+    (f.labels || []).forEach(l => out.push(['labels', l, 'Метка: ' + labelNm(l)]));
+    (f.dayparts || []).forEach(z => { const x = daypartInfo(z); out.push(['dayparts', z, x ? x.name : z]); });
     if (f.booked) { out.push(['booked', '1', 'С записью']); }
     if (f.avail) { out.push(['avail', '1', 'Доступно мне']); }
     if (f.fav) { out.push(['fav', '1', 'Избранное']); }
@@ -128,33 +391,36 @@
   }
   const countFilters = () => activeChips().length;
 
-  /* менторские окна подчиняются тому же фильтру, что и сессии: strict — ещё и «Формат» и «Практики» (окно не сессия формата) */
-  function mentorFilterOk(key, strict) {
-    const f = pf(), sp = F.speaker(key), q = qOf().toLowerCase();
+  /* менторские окна подчиняются тому же фильтру, что и сессии: strict — ещё и «Формат» и «Практики» (окно не сессия формата).
+     f — объект фильтра (по умолчанию pf()); нужен листу фильтров для живого счётчика по черновику. */
+  function mentorFilterOk(key, strict, f) {
+    f = f || pf(); const sp = F.speaker(key), q = qOf().toLowerCase();
     if (!sp) { return false; }
     if ((f.speakers || []).length && f.speakers.indexOf(key) < 0) { return false; }
-    if ((f.levers || []).length && f.levers.indexOf(sp.lever) < 0) { return false; }
+    if ((f.tasks || []).length && !(sp.expertise || []).some(t => f.tasks.indexOf(t) >= 0)) { return false; }
     if ((f.halls || []).length && f.halls.indexOf('magnolia') < 0) { return false; }
-    if ((f.labels || []).length && f.labels.indexOf('Бизнес') < 0) { return false; }
+    if ((f.labels || []).length && f.labels.indexOf('biz') < 0) { return false; }
     if (f.avail && F.ME.tariff === 'Оптимум') { return false; }
     if (strict && ((f.formats || []).length || (f.practices || []).length)) { return false; }
-    if (q && (sp.name + ' ' + sp.company + ' ' + sp.role + ' ' + sp.lever).toLowerCase().indexOf(q) < 0) { return false; }
+    if (q && (sp.name + ' ' + sp.company + ' ' + sp.role + ' ' + expLine(sp)).toLowerCase().indexOf(q) < 0) { return false; }
     return true;
   }
-  /* подтверждённые менторские окна в области дня (источник — пункты пути mentor со статусом booked) */
-  function mentorBookings(day) {
-    return F.PATH_ITEMS.filter(it => it.type === 'mentor' && it.status === 'booked' && (day === 'all' || it.day === day) && mentorFilterOk(it.ref, true))
+  /* подтверждённые менторские окна в области дня (источник — пункты пути mentor со статусом booked); f — фильтр-объект */
+  function mentorBookings(day, f) {
+    return F.PATH_ITEMS.filter(it => it.type === 'mentor' && it.status === 'booked' && (day === 'all' || it.day === day) && mentorFilterOk(it.ref, true, f))
       .sort((a, b) => (a.day + a.time).localeCompare(b.day + b.time));
   }
 
   /* ---------- общие элементы интерфейса ---------- */
+  /* место на карточке (W3-A): «по записи» только у сессий без лимита мест (bookable === false),
+     «осталось N мест» у записываемых; вместимость зала участнику не показывается нигде */
   function fmtSeat(s) {
     const st = F.sessionState(s);
     if (st === 'past') { return { text: 'состоялась', cls: '' }; }
-    if (F.isZone(s)) { const n = s.signed || 0; return { text: 'по записи · ' + n + ' ' + pl(n, ['записался', 'записались', 'записались']), cls: '' }; }
+    if (s.bookable === false) { return { text: 'по записи', cls: '' }; }
     if (s.left === 0) { return { text: 'мест нет', cls: 'low' }; }
-    const low = s.left / s.cap <= 0.15 && s.left <= 30;
-    return { text: (low ? 'мало мест: ' : 'мест: ') + s.left + ' из ' + s.cap, cls: low ? 'low' : '' };
+    const low = s.cap > 0 && s.left / s.cap <= 0.15 && s.left <= 30;
+    return { text: 'осталось ' + s.left + ' ' + pl(s.left, ['место', 'места', 'мест']), cls: low ? 'low' : '' };
   }
   const isNowRunning = s => F.sessionState(s) === 'live';
 
@@ -164,7 +430,7 @@
     if (s.changed) { m.push('<span class="mark-changed">' + icon('refresh') + 'изменено</span>'); }
     if (isBookedNow(s.id)) { m.push(tag('вы записаны', 'ok')); }
     else if (isWaiting(s.id)) { m.push(tag('лист ожидания', 'accent')); }
-    F.labelsOf(s).forEach(l => { if (l !== 'Бизнес') { m.push(tag(l)); } });
+    F.labelsOf(s).forEach(l => { if (l !== 'biz') { m.push(tag(labelNm(l))); } });
     return m;
   }
 
@@ -195,18 +461,40 @@
     return out;
   }
 
-  /* карточка сессии в списках (C1, C4, D4): текст ведёт в C3, зал и спикер — свои ссылки; закрытая тарифом приглушена и подписана */
+  /* карточка сессии в списках (C1, C4, D4): текст ведёт в C3, зал и спикер — свои ссылки; закрытая тарифом приглушена и подписана.
+     W3-A: метка сферы, чип формата, до двух задач, строка «Кто идёт», единое действие записи. */
   function sessCard(s, o) {
     o = o || {};
     const ok = F.canBook(s), booked = isBookedNow(s.id), seat = fmtSeat(s), mk = marksOf(s), past = F.sessionState(s) === 'past';
-    const type = F.pathTypeOf(s);
-    const acts = past ? '' : (o.noFav ? '' : favBtn(s)) + (ok || inPath(type, s.id) ? pathBtn(type, s.id) : '');
+    const type = F.pathTypeOf(s), chk = F.bookCheck(s);
+    const ci = booked ? F.canCancel(s.day, s.time) : null;
+    let bookAct = '';
+    if (!past) {
+      if (booked) {
+        bookAct = ci && ci.ok
+          ? '<button class="btn btn-ghost btn-sm" data-act="d-cancel" data-arg="s|' + s.id + '">Отменить запись</button>'
+          : '<button class="btn btn-ghost btn-sm" disabled>Отмена закрыта</button>';
+      } else if (isWaiting(s.id)) {
+        bookAct = '<button class="btn btn-secondary btn-sm" data-go="D3">В листе ожидания</button>';
+      } else if (chk.reason === 'full') {
+        bookAct = '<button class="btn btn-secondary btn-sm" data-act="c3-wait" data-arg="' + s.id + '">В лист ожидания</button>';
+      } else if (chk.ok) {
+        bookAct = '<button class="btn btn-primary btn-sm" data-act="c3-book" data-arg="' + s.id + '">Записаться</button>';
+      }
+    }
+    const acts = (past ? '' : bookAct) + (o.noFav ? '' : favBtn(s)) + (ok || inPath(type, s.id) || booked ? pathBtn(type, s.id) : '');
+    const lbl = F.labelsOf(s)[0];
+    const tasks2 = (s.tasks || []).slice(0, 2).map(taskNm);
+    const more = (s.tasks || []).length - tasks2.length;
     return '<article class="prg-card' + (booked ? ' is-mine' : '') + (ok ? '' : ' is-closed') + (past ? ' is-past' : '') + '" data-sid="' + s.id + '">' +
       '<div class="prg-main" data-go="C3/' + s.id + '">' +
       '<div class="prg-top"><span class="prg-time">' + esc(s.time) + '–' + esc(F.sessionEnd(s)) + '</span>' +
       '<span class="prg-seat' + (seat.cls ? ' ' + seat.cls : '') + '">' + esc(seat.text) + '</span></div>' +
       '<div class="prg-title">' + esc(s.title) + '</div>' +
-      '<div class="prg-sub">' + esc(s.format) + ' · ' + esc(s.lever) + '</div>' +
+      '<div class="prg-tags"><span class="prg-fmt">' + esc(s.format) + '</span>' +
+      (lbl ? '<span class="prg-lbl lbl-' + esc(lbl) + '"><i></i>' + esc(labelNm(lbl)) + '</span>' : '') + '</div>' +
+      (tasks2.length ? '<div class="prg-sub">' + esc(tasks2.join(', ')) + (more > 0 ? ' <span class="prg-sub-more">+' + more + '</span>' : '') + '</div>' : '') +
+      goingRow(s) +
       (mk.length ? '<div class="prg-marks">' + mk.join('') + '</div>' : '') +
       (ok ? '' : '<div class="prg-closed">' + icon('lock') + 'Закрыто для вашего тарифа: ' + esc(accessText(s)) + '</div>') +
       '</div>' +
@@ -239,6 +527,7 @@
     return '<div class="prg-sbw">' + D.segbar(VIEWS, active) + '</div>' +
       '<div class="prg-sub2"><div class="prg-tools"><label class="prg-search">' + icon('search') +
       '<input id="prg-q" class="input" type="search" placeholder="Поиск по программе" value="' + esc(pf().q || '') + '" aria-label="Поиск по программе" autocomplete="off"></label>' +
+      (active === 'C1' ? '<button class="chip prg-byday' + (pg().byDaypart ? ' on' : '') + '" data-act="c1-byday" aria-pressed="' + !!pg().byDaypart + '">По частям дня</button>' : '') +
       '<button class="btn btn-secondary prg-fbtn" data-act="prg-filters" data-arg="' + active + '" aria-label="Фильтры">' + icon('filter') + 'Фильтры' +
       (n ? '<span class="ibadge">' + n + '</span>' : '') + '</button></div>' +
       dayChips(o.noAll) + activeRow() + '</div>';
@@ -350,6 +639,9 @@
   });
   D.action('c3-share', () => say('Ссылка на сессию скопирована'));
   D.action('c3-cal', () => say('Файл календаря добавлен'));
+  /* закрытый тарифом билет: единый лист «Как расширить билет» (D-78, RW-PATH-05) —
+     страница на сайте (в демо не открывается) и заявка менеджеру в FIX.TICKET_REQUESTS → P13 */
+  D.action('c3-tariff', el => { D.upgradeSheet(el.dataset.arg); });
 
   /* ---------- действия фильтра ---------- */
   D.action('c1-day', el => { pf().day = el.dataset.arg; refilter(); if (pf().day === F.NOW.day && location.hash === '#/C1') { scrollToNow(document.querySelector('.scr-host')); } });
@@ -357,14 +649,16 @@
     const i = el.dataset.arg.indexOf(':');
     clearChip(el.dataset.arg.slice(0, i), el.dataset.arg.slice(i + 1)); refilter();
   });
-  D.action('prg-filters', el => { pg().from = el.dataset.arg || 'C1'; go('C2'); });
-  D.action('prg-reset', () => { const f = pf(); pg().f = { day: f.day }; D.st('C2').sq = ''; D.st('C2').spq = ''; refilter(); });
-  /* клик по метке, рычагу или формату в карточке: открывается программа, отфильтрованная только по нему, за все дни;
-     форматы «Практик» задаются фильтром «Практики» (один способ выбрать такой формат) */
+  /* «Фильтры» открывает единый лист с черновиком; C2 остался страницей для прямых ссылок */
+  D.action('prg-filters', el => { openFilterSheet(el.dataset.arg || 'C1'); });
+  /* «По частям дня»: группировка списка C1 по утру, основной программе и вечеру */
+  D.action('c1-byday', () => { pg().byDaypart = !pg().byDaypart; refilter(); });
+  D.action('prg-reset', () => { pg().f = { day: 'all' }; touchFilter(); D.rerender(); });
+  /* клик по метке, задаче или формату в карточке: открывается программа, отфильтрованная только по нему, за все дни */
   D.action('prg-pick', el => {
     const i = el.dataset.arg.indexOf(':');
-    let k = el.dataset.arg.slice(0, i); const v = el.dataset.arg.slice(i + 1);
-    if (k === 'formats' && F.PRACTICES.indexOf(v) >= 0) { k = 'practices'; }
+    const k = el.dataset.arg.slice(0, i); const v = el.dataset.arg.slice(i + 1);
+    if (['labels', 'tasks', 'formats'].indexOf(k) < 0) { return; }
     pg().f = { day: 'all' }; pg().f[k] = [v]; touchFilter();
     go('C1');
   });
@@ -404,10 +698,16 @@
   }
   function listBody(list) {
     if (!list.length) { return emptyState('В выбранные дни по этим фильтрам событий нет. Снимите часть фильтров или смените день.'); }
-    const all = pf().day === 'all';
-    let h = '', lastDay = null;
+    const all = pf().day === 'all', byDp = !!pg().byDaypart;
+    let h = '', lastDay = null, lastDp = null;
     groupByHour(list).forEach(g => {
-      if (all && g.day !== lastDay) { lastDay = g.day; h += '<div class="prg-day">' + esc(DAY_LONG[g.day] || g.day) + '</div>'; }
+      if (all && g.day !== lastDay) { lastDay = g.day; lastDp = null; h += '<div class="prg-day">' + esc(DAY_LONG[g.day] || g.day) + '</div>'; }
+      /* «По частям дня»: заголовок части дня (Утро / Основная программа / Вечер) при смене */
+      if (byDp) {
+        const dp = g.items[0] && g.items[0].time ? ((F.dict.daypart ? F.dict.daypart(g.items[0].time) : null) || 'main') : 'main';
+        const dpn = daypartInfo(dp);
+        if (dp !== lastDp) { lastDp = dp; h += '<div class="prg-dp">' + esc(dpn ? dpn.name : dp) + '</div>'; }
+      }
       h += '<div class="prg-hour"><span>' + g.hour + '</span><i>' + g.items.length + ' ' + pl(g.items.length, EV) + '</i></div>' + g.items.map(s => sessCard(s)).join('');
     });
     return h;
@@ -435,14 +735,14 @@
       ac: ['AC-PROG-03', 'AC-PROG-08', 'AC-PROG-09', 'AC-PROG-10', 'AC-PROG-11', 'AC-PROG-12'],
       what: [
         'Сегменты: Список · Сетка · Менторские · Избранное; значки шапки: карта, уведомления, аватар. При прокрутке сегменты и ряд дней остаются на месте; плавающая панель: «Фильтры», «Сейчас», «Наверх».',
-        'Список по часам с днями 25–28.02 и режимом «Все дни»; на демо-дне открывается на ближайшей сессии. Поиск по названию, спикеру, компании.',
-        'Фильтры C2 (залы, спикеры, рычаги, формат, «Практики», метки досуга, «С записью», «Доступно мне») работают во всех видах; активные фильтры снимаются чипами.',
-        'Компактная карточка: время, название, формат и рычаг, строка «зал · спикер +N» ссылками, звезда и «+ Путь». Состоявшиеся сессии без записи и «+ Путь»; закрытые тарифом приглушены и подписаны.',
-        'Питч-сессии и митапы идут в «Зоне митапов · Экспо»: «по записи», без числа мест.'
+        'Список по часам с днями 25–28.02 и режимом «Все дни»; на демо-дне открывается на ближайшей сессии. Поиск по названию, спикеру, компании; переключатель «По частям дня» собирает список по утру, основной программе и вечеру.',
+        'Единый лист фильтров (задача, метка сферы, формат, день, зал и зона, время суток) работает во всех видах; применённые значения снимаются чипами, «Сбросить» очищает всё.',
+        'Компактная карточка: время, название, метка сферы и чип формата, до двух задач, строка «Кто идёт», строка «зал · спикер +N» ссылками, действие записи, звезда и «+ Путь». Состоявшиеся сессии без записи и «+ Путь»; закрытые тарифом приглушены и подписаны.',
+        'Питч-сессии и митапы идут в «Зоне митапов · Экспо»: «по записи», без числа мест; воркшопы экспонентов записываются с карточки сессии.'
       ],
       rules: [
         'Сессии Бизнеса и Первого класса видны всем тарифам с пометкой; запись и «+ Путь» — по тарифу (AC-PROG-03).',
-        'Круглые столы и воркшопы в программу не входят: они в разделе «КипяTALK» Маркетплейса (H5); менторские — вид «Менторские».',
+        'Круглые столы и воркшопы в программу не входят: они в разделе «КипяТОЛК» (H5); менторские — вид «Менторские».',
         'Список, сетка, менторские и избранное используют один фильтр F.progFilter; счётчик «Показать N» считает на тех же данных.',
         'Кнопка «+ Путь» — общий контракт: после нажатия на карточке «В пути», повторное нажатие открывает таймлайн дня (B4).'
       ],
@@ -469,7 +769,9 @@
     }
   });
 
-  /* ---------- C2 Фильтры ---------- */
+  /* ---------- C2 Фильтры ----------
+     W3-A: отдельный экран фильтров заменён единым листом (кнопка «Фильтры» на всех видах).
+     Маршрут оставлен для прямых ссылок: та же шесть измерений черновиком, «Показать N» ведёт назад. */
   D.register('C2', {
     tab: 'C1',
     meta: {
@@ -478,111 +780,39 @@
       fr: ['FR-PROG-02', 'FR-PROG-12', 'FR-PROG-13'],
       ac: ['AC-PROG-09', 'AC-PROG-10', 'AC-PROG-11'],
       what: [
-        'Сверху сводка выбранного со снимаемыми чипами; затем день, залы по названиям (в том числе «Зона митапов · Экспо», вместимость «по записи»), спикеры по алфавиту с поиском, шесть рычагов, форматы по пяти группам панели.',
-        '«Практики»: шесть форматов одним переключателем и по отдельности; метки досуга: Спорт, Бизнес, Семья, Развлечения.',
-        'Переключатели «С записью», «Доступно мне» и «Только избранное».',
-        'Фильтры комбинируются по «И»; кнопка «Показать N» считает результат на данных и возвращает в тот вид, откуда открыт экран.'
+        'Страница фильтров для прямых ссылок: те же шесть измерений, что в едином листе — задача, метка сферы, формат, день, зал и зона, время суток; применённые значения чипами над разделами.',
+        'Зоны КипяТОЛК в разделе «Зал и зона»: круглый стол, менторская «по записи», митапы, мастерская; залы — по названиям без вместимости.',
+        '«Сбросить» снимает все измерения, «Показать N» применяет черновик и возвращает в тот вид, откуда открыт экран; N — живой счётчик карточек.'
       ],
       rules: [
-        '«Доступно мне» учитывает тариф: закрытые тарифом сессии скрываются (AC-PROG-03).',
-        '«Практики» — шесть форматов по таксономии (состав подтвердить, O-20); они не повторяются в разделе «Формат» (AC-PROG-11).',
-        'Метка досуга — поле дирекции в фиде; если метки нет, выводится «Бизнес» по умолчанию (FR-PROG-12).',
-        'Поиск из одних пробелов фильтром не считается; пустой результат показывает пустое состояние с кнопкой «Сбросить фильтры».'
+        'Фильтры комбинируются по «И»; один набор действует на список, сетку, менторские и избранное.',
+        'Все измерения выбираются пилюлями листа; поиск по программе остаётся в строке поиска видов.',
+        'Метка сферы — поле дирекции в фиде; если метки нет, выводится «Бизнес» по умолчанию (FR-PROG-12).'
       ],
-      depends: ['D-07', 'D-41', 'D-42', 'D-57']
+      depends: ['D-07', 'D-41', 'D-42']
     },
     html() {
-      const f = pf(), st = D.st('C2'), from = pg().from || 'C1';
-      const day = from === 'C7' && f.day === 'all' ? F.NOW.day : f.day;
-      const fa = filterArg(); fa.day = day; if (from === 'C4') { fa.fav = true; }
-      const count = from === 'D1' && D.prog.mentorCount ? D.prog.mentorCount() : F.progFilter(fa).length;
-      const unit = from === 'D1' ? ['ментор', 'ментора', 'менторов'] : EV;
-      const has = (a, v) => (a || []).indexOf(v) >= 0;
-      const sq = (st.sq || '').trim().toLowerCase(), spq = (st.spq || '').trim().toLowerCase();
-      const ch = (act, arg, label, on, extra) => '<button class="chip prg-fchip' + (on ? ' on' : '') + '" data-act="' + act + '" data-arg="' + esc(arg) + '">' + label + (extra || '') + '</button>';
-
-      const days = (from === 'C7' ? '' : ch('c1-day', 'all', 'Все дни', f.day === 'all')) +
-        F.DAYS.map(d => ch('c1-day', d.id, esc(d.label) + ' ' + esc(d.week), d.id === day)).join('');
-      const halls = F.HALLS.filter(h => !sq || (h.name + ' ' + h.place).toLowerCase().indexOf(sq) >= 0).map(h =>
-        ch('c2-pick', 'halls:' + h.id, esc(hallLabel(h)), has(f.halls, h.id), ' <span class="cap">' + (h.cap == null ? esc(h.capNote || 'по записи') : h.cap) + '</span>')).join('');
-      const spkAll = Object.keys(F.SPEAKERS).filter(k => { const p = F.SPEAKERS[k]; return !spq || (p.name + ' ' + p.company + ' ' + p.lever).toLowerCase().indexOf(spq) >= 0; })
-        .sort((a, b) => lastName(F.SPEAKERS[a].name).localeCompare(lastName(F.SPEAKERS[b].name), 'ru'));
-      const spkShown = spq || st.spAll ? spkAll : spkAll.filter((k, i) => i < 10 || has(f.speakers, k));
-      const spk = spkShown.map(k => ch('c2-pick', 'speakers:' + k, esc(F.SPEAKERS[k].name), has(f.speakers, k))).join('');
-      const spkMore = !spq && !st.spAll && spkAll.length > spkShown.length
-        ? '<button class="btn btn-ghost btn-sm" data-act="c2-spk-all">Все спикеры · ' + spkAll.length + '</button>' : '';
-      const levers = F.LEVERS.map(l => ch('c2-pick', 'levers:' + l, esc(l), has(f.levers, l))).join('');
-      /* форматы — пять групп панели (analysis/11); форматы «Практик» не повторяются (AC-PROG-11) */
-      const fmtGroups = Object.keys(F.FORMAT_GROUPS_PANEL || {}).map(g => {
-        const items = (F.FORMAT_GROUPS_PANEL[g] || []).filter(x => F.FORMATS.indexOf(x) >= 0 && F.PRACTICES.indexOf(x) < 0);
-        if (!items.length) { return ''; }
-        return '<div class="prg-fsub">' + esc(g) + '</div><div class="prg-fchips">' +
-          items.map(x => ch('c2-pick', 'formats:' + x, esc(x), has(f.formats, x))).join('') + '</div>';
-      }).join('');
-      const pr = practiceSet(), prAll = pr.length === F.PRACTICES.length;
-      const prChips = F.PRACTICES.map(x => ch('c2-pick', 'practices:' + x, esc(x), has(f.practices, x))).join('');
-      const labels = F.LABELS.map(l => ch('c2-pick', 'labels:' + l, esc(l), has(f.labels, l))).join('');
-      const tgl = (key, title, sub) => '<div class="toggle-row"><div style="flex:1"><div class="tr-title">' + title + '</div><div class="tr-sub">' + sub + '</div></div>' +
-        '<label class="toggle"><input type="checkbox" data-c2flag="' + key + '"' + (f[key] ? ' checked' : '') + ' aria-label="' + esc(title) + '"><span class="tr"></span></label></div>';
-      const act = activeChips();
-      const sum = act.length
-        ? '<section class="prg-fsec prg-fsum"><div class="prg-fh">Выбрано · ' + act.length + '</div><div class="prg-fchips">' + act.map(c =>
-            '<button class="chip on prg-fchip" data-act="c1-fclr" data-arg="' + c[0] + ':' + esc(c[1]) + '" aria-label="Снять фильтр: ' + esc(c[2]) + '">' + esc(c[2]) + ' ' + icon('x') + '</button>').join('') + '</div></section>'
-        : '<section class="prg-fsec prg-fsum"><div class="cap">Ничего не выбрано: показаны все сессии выбранного дня.</div></section>';
-
-      return '<div class="scr prg-scr">' +
-        D.head({ back: from, eyebrow: 'Программа', title: 'Фильтры', sub: (from === 'D1' ? 'Сузьте список менторов · ' : 'Сузьте список сессий · ') + count + ' ' + pl(count, unit),
+      const st = sheetState();
+      st.from = pg().from || 'C1';
+      st.page = true;
+      st.draft = draftFromPf();
+      const n = sheetCount(st.from, st.draft);
+      return '<div class="scr prg-scr prg-fpage">' +
+        D.head({ back: st.from === 'C2' ? 'C1' : st.from, eyebrow: 'Программа', title: 'Фильтры',
+          sub: 'сузьте список · ' + n + ' ' + pl(n, EV),
           paren: paren('фильтры комбинируются, все виды покажут один набор') }) +
-        '<div class="prg-fbody">' + sum +
-        '<section class="prg-fsec"><div class="prg-fh">День</div><div class="prg-fchips">' + days + '</div></section>' +
-        '<section class="prg-fsec"><div class="prg-fh">Залы</div>' +
-        '<input class="input" type="search" id="c2-hq" placeholder="Название зала" value="' + esc(st.sq || '') + '" aria-label="Поиск зала" autocomplete="off">' +
-        '<div class="prg-fchips">' + (halls || '<div class="cap">Такого зала нет</div>') + '</div></section>' +
-        '<section class="prg-fsec"><div class="prg-fh">Спикеры</div>' +
-        '<input class="input" type="search" id="c2-sq" placeholder="Имя или компания" value="' + esc(st.spq || '') + '" aria-label="Поиск спикера" autocomplete="off">' +
-        '<div class="prg-fchips">' + (spk || '<div class="cap">Спикера с таким именем нет</div>') + '</div>' + spkMore + '</section>' +
-        '<section class="prg-fsec"><div class="prg-fh">Рычаги</div><div class="prg-fchips">' + levers + '</div></section>' +
-        '<section class="prg-fsec"><div class="prg-fh">Формат</div>' + fmtGroups + '</section>' +
-        '<section class="prg-fsec prg-pract"><div class="toggle-row"><div style="flex:1"><div class="tr-title">Практики</div>' +
-        '<div class="tr-sub">Шесть форматов, где вы действуете сами. Питч-сессии проходят в зоне митапов Экспо и открыты всем</div></div>' +
-        '<label class="toggle"><input type="checkbox" data-c2flag="practices-all"' + (prAll ? ' checked' : '') + ' aria-label="Практики"><span class="tr"></span></label></div>' +
-        '<div class="prg-fchips">' + prChips + '</div></section>' +
-        '<section class="prg-fsec"><div class="prg-fh">Метки досуга</div><div class="prg-fchips">' + labels + '</div></section>' +
-        '<section class="prg-fsec">' +
-        tgl('booked', 'С записью', 'Только события, на которые вы записаны') +
-        tgl('avail', 'Доступно мне', 'Скрыть сессии, закрытые для вашего тарифа') +
-        tgl('fav', 'Только избранное', 'Сессии со звездой') + '</section>' +
-        '</div>' +
-        '<div class="prg-fbar"><button class="btn btn-ghost" data-act="prg-reset">Сбросить</button>' +
-        '<button class="btn btn-primary" style="flex:1" data-go="' + from + '">Показать ' + count + '</button></div>' +
-        '</div>';
+        progSheetHTML() + '</div>';
     },
     mount(host) {
-      const st = D.st('C2');
-      const bind = (sel, key, focusKey) => {
-        const inp = host.querySelector(sel); if (!inp) { return; }
-        if (st.focus === focusKey) { st.focus = null; inp.focus(); const n = inp.value.length; try { inp.setSelectionRange(n, n); } catch (e) { /* без выделения */ } }
-        inp.addEventListener('input', () => { st[key] = inp.value; st.focus = focusKey; D.rerender(); });
-      };
-      bind('#c2-hq', 'sq', 'hq'); bind('#c2-sq', 'spq', 'sq');
-      host.querySelectorAll('[data-c2flag]').forEach(inp => inp.addEventListener('change', () => {
-        const f = pf(), k = inp.dataset.c2flag;
-        if (k === 'practices-all') { f.practices = inp.checked ? F.PRACTICES.slice() : []; }
-        else if (inp.checked) { f[k] = true; } else { delete f[k]; }
-        touchFilter(); D.rerender();
-      }));
+      const st = sheetState();
+      st.wrap = host;
+      UI4.mount(host, { onFpill: progFpill, onFsheet: progFsheet });
+      progSheetSyncUI();
       keepScroll(host);
     }
   });
-  D.action('c2-pick', el => {
-    const i = el.dataset.arg.indexOf(':'), k = el.dataset.arg.slice(0, i), v = el.dataset.arg.slice(i + 1);
-    const f = pf(), a = f[k] || (f[k] = []), j = a.indexOf(v);
-    if (j >= 0) { a.splice(j, 1); } else { a.push(v); }
-    touchFilter(); D.rerender();
-  });
-  D.action('c2-spk-all', () => { D.st('C2').spAll = true; D.rerender(); });
-  /* прежнее имя действия: клик по формату из других экранов */
-  D.action('c2-open-format', el => { pg().f = { day: 'all' }; pg().f[F.PRACTICES.indexOf(el.dataset.arg) >= 0 ? 'practices' : 'formats'] = [el.dataset.arg]; touchFilter(); go('C1'); });
+  /* прежнее имя действия: клик по формату из других экранов — теперь просто фильтр «Формат» */
+  D.action('c2-open-format', el => { pg().f = { day: 'all' }; pg().f.formats = [el.dataset.arg]; touchFilter(); go('C1'); });
 
   /* ---------- C3 Карточка сессии ---------- */
   const STATUS_RU = { suggested: 'предложен', accepted: 'принят в путь', booked: 'запись подтверждена', done: 'пройден' };
@@ -598,7 +828,7 @@
       .filter((v, ix, a) => a.indexOf(v) === ix)
       .map(id => F.hall(id) ? F.hall(id).name : id).join(', ');
     D.openSheet('<div class="sheet-title">' + esc(f) + '</div>' +
-      '<div class="cap">' + esc(F.formatPanelGroup(f)) + (i.practice ? ' · в фильтре «Практики»' : '') + '</div>' +
+      '<div class="cap">' + esc(F.formatPanelGroup(f)) + '</div>' +
       '<div class="prg-text" style="margin-top:8px">' + esc(i.text) + '</div>' +
       '<div class="card" style="margin-top:10px">' +
       '<div class="cap">Длительность</div><div>' + i.dur + ' ' + pl(i.dur, ['минута', 'минуты', 'минут']) + '</div>' +
@@ -616,7 +846,7 @@
       ac: ['AC-PROG-03', 'AC-PROG-04', 'AC-PROG-08', 'AC-PROG-10', 'AC-PROG-12', 'AC-BOOK-05'],
       what: [
         'Время, длительность, зал со ссылкой на карту (E3, маршрут E4), остаток мест или «по записи» для зоны митапов; число мест меняется при записи и отмене.',
-        'Спикеры ссылками на карточку (C5); формат, рычаг и метки досуга чипами: нажатие открывает программу, отфильтрованную по значению.',
+        'Спикеры ссылками на карточку (C5); формат, задачи и метки досуга чипами: нажатие открывает программу, отфильтрованную по значению.',
         'Описание формата (для питч-сессии: «зона митапов Экспо, открыта всем») и описание сессии.',
         'Ещё в этом зале (до и после) и «Параллельно» — сессии других залов в то же время (с кнопкой «Ещё N»); переходы внутри карточки.',
         'Нижняя панель: «Записаться» (лист подтверждения, пересечения и нехватка времени на переход), «+ Путь», звезда; у записанной — «Отменить запись» через лист и по сроку; у состоявшейся — «Состоялась», заметка и оценка дня; у закрытой тарифом — объяснение; без мест — лист ожидания.',
@@ -669,8 +899,9 @@
           esc(s.changeNote || 'Время или зал изменились.') + '</div><button class="btn btn-ghost btn-sm prg-inl" data-go="C6/' + s.id + '">Что изменилось</button></div></div>';
       }
       if (!ok && !past) {
-        notes += '<div class="banner warn">' + icon('lock') + '<div><div class="b-title">Закрыто для вашего тарифа</div>' +
-          '<div class="cap">Доступно: ' + esc(accessText(s)) + '. Ваш тариф — ' + esc(F.ME.tariff) + '. Программа и карточка видны всем, запись откроется с другим тарифом.</div></div></div>';
+        notes += '<div class="banner warn">' + icon('lock') + '<div class="grow"><div class="b-title">Закрыто для вашего тарифа</div>' +
+          '<div class="cap">Доступно: ' + esc(accessText(s)) + '. Ваш тариф — ' + esc(F.ME.tariff) + '. Программа и карточка видны всем, запись откроется с другим тарифом.</div>' +
+          '<button class="btn btn-ghost btn-sm prg-inl" data-act="c3-tariff" data-arg="' + s.id + '">Как расширить билет</button></div></div>';
       }
       if (booked) {
         notes += '<div class="banner ok">' + icon('check') + '<div class="grow"><div class="b-title">Вы записаны · в вашем пути</div><div class="cap">Место подтверждено. Напомним за 60 минут и за 10 минут. ' +
@@ -698,13 +929,13 @@
           : '<button class="btn btn-secondary prg-main-btn" disabled>Отмена закрыта</button>';
       }
       else if (waiting) { main = '<button class="btn btn-secondary prg-main-btn" data-go="D3">Лист ожидания</button>'; }
-      else if (!ok) { main = '<button class="btn btn-secondary prg-main-btn" data-go="L3">Условия тарифа</button>'; }
+      else if (!ok) { main = '<button class="btn btn-secondary prg-main-btn" data-act="c3-tariff" data-arg="' + s.id + '">Как расширить билет</button>'; }
       else if (live) { main = '<button class="btn btn-secondary prg-main-btn" disabled>Запись закрыта</button>'; }
-      else if (s.left === 0 && !zone) { main = '<button class="btn btn-primary prg-main-btn" data-act="c3-wait" data-arg="' + s.id + '">Встать в очередь</button>'; }
+      else if (s.bookable !== false && s.left === 0) { main = '<button class="btn btn-primary prg-main-btn" data-act="c3-wait" data-arg="' + s.id + '">Встать в очередь</button>'; }
       else { main = '<button class="btn btn-primary prg-main-btn" data-act="c3-book" data-arg="' + s.id + '">Записаться</button>'; }
       const cta = '<div class="prg-cta">' + main + (!past && (ok || pit) ? pathBtn(type, s.id) : '') + favBtn(s) + '</div>';
 
-      const lbl = F.labelsOf(s).map(l => '<button class="chip" data-act="prg-pick" data-arg="labels:' + esc(l) + '">' + esc(l) +
+      const lbl = F.labelsOf(s).map(l => '<button class="chip" data-act="prg-pick" data-arg="labels:' + esc(l) + '">' + esc(labelNm(l)) +
         (s.labelSrc === 'default' ? ' · по умолчанию' : '') + '</button>').join('');
 
       return '<div class="scr prg-scr prg-c3">' +
@@ -716,15 +947,17 @@
         '<div class="prg-c3body">' +
         '<div class="prg-c3title">' + esc(s.title) + '</div>' +
         '<div class="prg-c3tags"><button class="chip on" data-act="prg-pick" data-arg="formats:' + esc(s.format) + '" aria-label="Все сессии формата">' + esc(s.format) + '</button>' +
-        '<button class="chip" data-act="prg-pick" data-arg="levers:' + esc(s.lever) + '">' + esc(s.lever) + '</button>' + lbl +
+        (s.tasks || []).slice(0, 2).map(t => '<button class="chip" data-act="prg-pick" data-arg="tasks:' + esc(t) + '">' + esc(taskNm(t)) + '</button>').join('') +
+        ((s.tasks || []).length > 2 ? '<span class="cap">ещё ' + (s.tasks.length - 2) + '</span>' : '') + lbl +
         (F.isPractice(s) ? '<span class="tag accent">Практика</span>' : '') + '</div>' +
         '<div class="cap" style="margin-top:2px">Формат · ' + esc(F.formatPanelGroup ? F.formatPanelGroup(s.format) : '') + '</div>' +
+        goingRow(s) +
         notes +
 
         '<div class="card prg-c3when"><div class="prg-c3row"><div><div class="prg-time">' + esc(s.time) + '–' + esc(F.sessionEnd(s)) + '</div>' +
         '<div class="cap">' + s.dur + ' ' + pl(s.dur, ['минута', 'минуты', 'минут']) + ' · ' + esc(DAY_LONG[s.day]) + '</div></div>' +
         '<div class="prg-seat' + (seat.cls ? ' ' + seat.cls : '') + '">' + esc(seat.text) + '</div></div>' +
-        '<button class="prg-hallbtn" data-go="E3/' + h.id + '">' + icon('pin') + '<span class="grow"><b>' + esc(h.name) + '</b><span class="cap">' + (zone ? 'зона митапов Экспо, открыта всем' : esc(h.place) + ' · до ' + h.cap + ' ' + pl(h.cap, ['место', 'места', 'мест'])) + '</span></span>' +
+        '<button class="prg-hallbtn" data-go="E3/' + h.id + '">' + icon('pin') + '<span class="grow"><b>' + esc(h.name) + '</b><span class="cap">' + (zone ? 'зона митапов Экспо, открыта всем' : (h.cap == null ? esc(h.capNote || 'по записи') : esc(h.place))) + '</span></span>' +
         '<span class="prg-onmap">На карте</span>' + icon('chevR') + '</button></div>' +
 
         (info ? '<div class="card"><div class="cap">О формате · ' + esc(F.formatPanelGroup ? F.formatPanelGroup(s.format) : '') + '</div><div class="prg-text">' + esc(info.text) + '</div>' +
@@ -1014,7 +1247,7 @@
         let cells = '<div class="pg-corner"></div>';
         halls.forEach((h, i) => {
           cells += '<button class="pg-hall prg-hallh" data-go="E3/' + h.id + '" style="grid-column:' + (i + 2) + ';grid-row:1">' + esc(hallLabel(h)) +
-            '<span class="pg-cap">' + (h.cap == null ? esc(h.capNote || 'по записи') : h.cap + ' ' + pl(h.cap, ['место', 'места', 'мест'])) + '</span></button>';
+            (h.cap == null ? '<span class="pg-cap">' + esc(h.capNote || 'по записи') + '</span>' : '') + '</button>';
         });
         for (let r = 0; r < slots; r++) {
           const m = startMin + r * 30, hhmm = String(Math.floor(m / 60)).padStart(2, '0') + ':' + String(m % 60).padStart(2, '0');
@@ -1092,7 +1325,7 @@
       fr: ['FR-PROG-07', 'FR-PROG-11', 'FR-BOOK-10'],
       ac: ['AC-PROG-08', 'AC-BOOK-06'],
       what: [
-        'Карточка спикера: инициалы вместо фото, роль и компания, рычаг, число сессий и менторских окон.',
+        'Карточка спикера: инициалы вместо фото, роль и компания, экспертиза, число сессий и менторских окон.',
         'Сессии спикера за фестиваль: переход в карточку сессии, зал и время в строке.',
         'Менторские окна спикера (по 30 минут, Магнолия, стол): «Записаться» открывает лист подтверждения, «+ Путь» добавляет окно в «Мой путь».',
         '«Предложить встречу» ведёт к заявке на встречу; неверный адрес даёт «Спикер не найден».'
@@ -1101,7 +1334,7 @@
         'Публичные поля спикера заполняются в панели; оценки и внутренние поля гостям не показываются (FR-PROG-07).',
         'Менторские гостиные назначаются в программе и видны здесь: окна привязаны к спикеру и залу (FR-BOOK-10).',
         'Запись на менторские закрыта для Оптимума (D-26); у спикеров нет Оптимума, они не выступают как участники этого тарифа (D-41).',
-        'Круглые столы и воркшопы — в разделе «КипяTALK» Маркетплейса (H5), здесь их нет.'
+        'Круглые столы и воркшопы — в разделе «КипяТОЛК» (H5), здесь их нет.'
       ],
       depends: ['модерация профилей', 'D-26', 'D-41']
     },
@@ -1112,7 +1345,7 @@
       const sessions = F.speakerSessions(key);
       const slots = F.mentorSlots(key).filter(w => !isPastWin(w));
       const mentor = F.mentorWindows(key).length > 0;
-      const sessRows = sessions.map(s => rowLink('C3/' + s.id, s.day.slice(0, 5) + ' ' + s.time, s.title, hallLabel(F.hall(s.hall)) + ' · ' + s.lever)).join('');
+      const sessRows = sessions.map(s => rowLink('C3/' + s.id, s.day.slice(0, 5) + ' ' + s.time, s.title, hallLabel(F.hall(s.hall)) + ' · ' + taskLine(s))).join('');
       const winRows = slots.map(w => {
         const it = inPath('mentor', key, w.day, w.time), mine = it && it.status === 'booked';
         const chk = F.mentorCheck(w);
@@ -1125,10 +1358,11 @@
       }).join('');
       const facts = (sp.bio ? esc(sp.bio) + ' ' : '') + 'Сессий в программе: ' + sessions.length + (mentor ? ' · менторских окон: ' + F.mentorWindows(key).length : '') + '.';
       return '<div class="scr prg-scr">' +
-        D.head({ backHist: true, eyebrow: 'Спикер · ' + esc(sp.lever || ''), title: esc(sp.name), sub: esc(sp.role) + ' · ' + esc(sp.company), paren: paren('публичный профиль спикера') }) +
+        D.head({ backHist: true, eyebrow: 'Спикер · ' + esc(expLine(sp)), title: esc(sp.name), sub: esc(sp.role) + ' · ' + esc(sp.company), paren: paren('публичный профиль спикера') }) +
         '<div class="prg-c3body">' +
         '<div class="card prg-spkhead"><div class="avatar xl accent" style="border-radius:24px;font-size:26px">' + esc(sp.name.split(' ').map(w => w[0]).join('')) + '</div>' +
-        '<div class="grow"><div class="prg-c3tags"><button class="chip on" data-act="prg-pick" data-arg="levers:' + esc(sp.lever || '') + '">' + esc(sp.lever || '') + '</button>' +
+        '<div class="grow"><div class="prg-c3tags">' + ((sp.expertise || []).map(t => '<button class="chip on" data-act="prg-pick" data-arg="tasks:' + esc(t) + '">' + esc(taskNm(t)) + '</button>').join('') ||
+        '<button class="chip on">' + esc(sp.company || '') + '</button>') +
         (mentor ? '<button class="chip" data-go="D1">ментор</button>' : '') + '</div><div class="cap" style="margin-top:8px">' + facts + '</div></div></div>' +
         (mentor ? '<div><div class="sec-title" style="margin-top:0">Менторские окна · ' + slots.length + '</div>' +
           '<div class="card" style="padding:4px 14px">' + (winRows || '<div class="cap" style="padding:12px 0">Свободных окон не осталось</div>') + '</div>' +
@@ -1207,5 +1441,6 @@
     conflictsFor: conflictsFor, conflictBanners: conflictBanners, committed: committed, mm: mm, qt: qt, transit: transit, DAY_LONG: DAY_LONG, dayParam: dayParam,
     viewTop: viewTop, bindTop: bindTop, keepScroll: keepScroll, filterArg: filterArg, activeChips: activeChips, countFilters: countFilters, emptyState: emptyState,
     hallLk: hallLk, hallLabel: hallLabel, rowLink: rowLink, tmin: tmin, mentorEnd: mentorEnd, isPastWin: isPastWin, mentorParam: mentorParam,
-    mentorFilterOk: mentorFilterOk, notFound: notFound, dayEyebrow: dayEyebrow, inPath: inPath, findAny: findAny, accessText: accessText, lastName: lastName };
+    mentorFilterOk: mentorFilterOk, notFound: notFound, dayEyebrow: dayEyebrow, inPath: inPath, findAny: findAny, accessText: accessText, lastName: lastName,
+    openFilterSheet: openFilterSheet, sheetCount: sheetCount, goingInfo: goingInfo, draftFromPf: draftFromPf };
 })();

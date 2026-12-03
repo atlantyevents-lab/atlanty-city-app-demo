@@ -1,6 +1,7 @@
 /* Блок P — консоль организатора (рабочий стол 1440×900): P1 табло встреч, P2 аккредитация, P3 уведомления,
    P4 дашборд (залы, план-факт, воронка входа), P5 параметры (D-40, D-46, D-48, D-49, D-55), P6 синхронизация,
-   P7 оценки спикеров, P8 план-факт путей, P9 модерация, P10 ИИ: режимы, лимиты, бюджет.
+   P7 оценки спикеров, P8 план-факт путей, P9 модерация, P10 ИИ: режимы, лимиты, бюджет,
+   P11 словари (RW-ADM-01), P12 снимок панели (RW-ADM-02).
    Стили — css/console.css (префикс con-) и общие классы консоли из app.css. */
 (function () {
   const D = window.Demo, F = window.FIX;
@@ -9,7 +10,9 @@
   const NAV = [
     ['P1', 'Табло встреч', 'grid'], ['P2', 'Аккредитация', 'scan'], ['P3', 'Уведомления', 'bell'],
     ['P4', 'Дашборд', 'layers'], ['P5', 'Параметры', 'cog'], ['P6', 'Программа', 'program'], ['P7', 'Оценки', 'star'],
-    ['P8', 'План-факт путей', 'chart'], ['P9', 'Модерация', 'inbox'], ['P10', 'ИИ и бюджет', 'sparkle']
+    ['P8', 'План-факт путей', 'chart'], ['P9', 'Модерация', 'inbox'], ['P10', 'ИИ и бюджет', 'sparkle'],
+    ['P11', 'Словари', 'list'], ['P12', 'Снимок панели', 'file'], ['P13', 'Обращения', 'inbox'],
+    ['P14', 'База знаний', 'list'], ['P15', 'Флаги функций', 'cog']
   ];
   /* экраны площадки в рамке телефона: сканеры допуска и зала */
   const NAV_FIELD = [['O1', 'Допуск гостей', 'qr'], ['O5', 'Сканер зала', 'scan']];
@@ -534,9 +537,16 @@
         '<div style="display:flex;gap:12px;align-items:center;margin-top:10px"><button class="btn btn-secondary btn-sm" data-act="p5-zone">Заполнить параметры зоны</button>' +
         '<span class="cap">' + (zoneReady ? 'Место и столы заполнены: зона показывается участникам.' : 'Пока место и столы не заполнены, зона участникам не показывается.') + '</span></div></div>';
 
+      const cxPending = !!(F.CODEX_V4 && F.CODEX_V4.pending);
       const flags = '<div class="acc-panel">' + F.PARAM_FLAGS.map(f =>
         '<div class="toggle-row"><div class="tr-title" style="font-weight:500;font-size:14px">' + esc(f.name) + '</div>' + sw('p5-flag', f.id, f.on, f.name) + '</div>').join('') +
-        '<div class="cap" style="margin-top:8px">Режимы ИИ включаются на экране «ИИ и бюджет» (P10).</div></div>';
+        /* демо-переключатель новой версии кодекса (RW-LEG-01): при включении у принявших 1.0
+           показывается лист повторного принятия (L10), версия в A4C/L10 меняется на pending */
+        '<div class="toggle-row"><div class="tr-title" style="font-weight:500;font-size:14px">Демо: новая версия кодекса участника</div>' +
+        sw('p5-codexver', '', cxPending, 'Демо: новая версия кодекса участника') + '</div>' +
+        '<div class="cap" style="margin-top:8px">Действующая версия кодекса: ' + esc(F.CODEX_V4 ? (F.CODEX_V4.pending || F.CODEX_V4.version) : '—') +
+        '. Пока переключатель включён, участникам с принятием старой версии показывается лист повторного принятия.</div>' +
+        '<div class="cap" style="margin-top:4px">Режимы ИИ включаются на экране «ИИ и бюджет» (P10).</div></div>';
 
       const old = F.PARAMS.map(p =>
         '<tr><td class="t-name">' + esc(p.param) + '</td><td>' + esc(p.value) + '</td><td class="cap">' + esc(p.who) + '</td></tr>').join('');
@@ -548,6 +558,7 @@
         '<div class="acc-panel" style="padding:4px 14px"><table class="c-table con-ptbl"><thead><tr><th>Параметр</th><th>Значение</th><th>Статус</th><th></th></tr></thead><tbody>' + rows + '</tbody></table></div>' +
         '<div class="sec-title" id="p5-vol">Волонтёры залов по сменам</div>' + vol +
         '<div class="sec-title" id="p5-b2b">Нетворкинг-зона B2B</div>' + zone +
+        w3Block() +
         '<div class="sec-title" id="p5-flags">Флаги функций</div>' + flags +
         '<div class="sec-title" id="p5-old">Параметры и лимиты из ТЗ, раздел 4</div>' +
         '<div class="acc-panel" style="padding:8px 14px;overflow-x:auto"><table class="c-table"><thead><tr><th>Параметр</th><th>Значение</th><th>Меняет</th></tr></thead><tbody>' + old + '</tbody></table></div>';
@@ -685,6 +696,21 @@
     D.closeSheet();
     rerender();
     D.toast(f.name + ': ' + (f.on ? 'включено' : 'выключено'));
+  });
+  /* демо-переключатель версии кодекса: pending=следующая минорная → PS.codexPending()=true
+     у принявших старую (RW-LEG-01); после принятия pending становится действующей версией */
+  D.action('p5-codexver', () => {
+    const cx = F.CODEX_V4;
+    if (!cx) { return; }
+    const was = !!cx.pending;
+    if (was) { cx.pending = null; }
+    else {
+      const p = String(cx.version || '1.0').split('.');
+      cx.pending = (parseInt(p[0], 10) || 1) + '.' + ((parseInt(p[1], 10) || 0) + 1);
+    }
+    audit('Администратор', 'Демо: версия кодекса участника', 'проверка повторного принятия (RW-LEG-01)', was ? cx.pending || cx.version : cx.version, was ? cx.version : cx.pending);
+    rerender();
+    D.toast(was ? 'Действующая версия кодекса: ' + cx.version : 'Подставлена версия кодекса ' + cx.pending + ' — у принявших ' + cx.version + ' появится лист повторного принятия', 3600);
   });
 
   /* ---------- P6 Синхронизация программы ---------- */
@@ -1233,7 +1259,7 @@
       what: [
         'Таблица девяти режимов ИИ: Диагност, Автор питча, Планировщик пути, Подбор людей, Подборщик решений, Умный поиск, Секретарь, FAQ, Хроникёр.',
         'У каждого: замена без ИИ, лимит на человека, бюджет в токенах и оценка стоимости («ждём оценку Руслана»), статус и два переключателя: «Режим ИИ» и «Замена без ИИ».',
-        'Выбранный режим: что делает, замена, порог выпуска, настройка лимита и бюджета. Общий лимит человека и рычаги снижения стоимости.'
+        'Выбранный режим: что делает, замена, порог выпуска, настройка лимита и бюджета. Общий лимит человека и механизмы снижения стоимости.'
       ],
       rules: [
         'Режим нельзя включить в production без внесённого бюджета в токенах; пока значение не внесено, консоль показывает «ждём оценку Руслана» (AC-AI-13). Цифр стоимости в демо нет.',
@@ -1349,5 +1375,559 @@
     D.closeSheet();
     rerender();
     D.toast(changed ? 'Сохранено: ' + m.name : 'Изменений нет');
+  });
+
+  /* ---------- P11 Словари (RW-ADM-01) ----------
+     Список справочников v4 с версиями; таблица значений (название, id, порядок, включено);
+     правки имени/порядка/отключения хранятся в FIX.DICT_EDIT и сразу видны в FIX.dict и формах.
+     Справа: соответствие тегов панели задачам, очередь «Не разобрано», журнал изменений. */
+  const DICT_KINDS = [
+    ['GOALS', 'Большие цели'], ['TASKS', 'Задачи'], ['SPHERES', 'Сферы и подотрасли'],
+    ['SCALE', 'Масштаб бизнеса'], ['HEADCOUNT', 'Численность'], ['STAGES', 'Стадии бизнеса'],
+    ['ROLES', 'Роли'], ['GEO_NOW', 'География: сейчас'], ['GEO_PLAN', 'География: планы'],
+    ['MODELS', 'Бизнес-модели'], ['SEGMENTS', 'Сегменты'], ['SEEK', 'Ищу / Могу дать'],
+    ['HOBBIES', 'Хобби'], ['LABELS', 'Метки'], ['DAYPARTS', 'Части суток'], ['ZONES_KT', 'Зоны КипяТОЛК']
+  ];
+  const dictEdit = () => (F.dict && F.dict.edit) || null;
+  const kindLabel = k => { const d = DICT_KINDS.find(x => x[0] === k); return d ? d[1] : k; };
+
+  function p11Rows(kind) {
+    const ed = dictEdit(); if (!ed) return '';
+    const base = F.dict.list(kind) || [];
+    const off = id => ed.isOff(kind, id);
+    const ordBtn = (id, dir, dis) =>
+      '<button class="btn btn-ghost btn-sm" style="min-width:40px;padding:0 10px" data-act="p11-move" data-arg="' +
+      esc(kind + '|' + id + '|' + dir) + '"' + (dis ? ' disabled' : '') + ' aria-label="' + (dir < 0 ? 'Выше' : 'Ниже') + '">' +
+      (dir < 0 ? '<span style="display:inline-block;transform:rotate(180deg)">' + icon('chevD') + '</span>' : icon('chevD')) + '</button>';
+    const nameBtn = (id, label, field) =>
+      '<button class="btn btn-ghost" style="min-height:40px;justify-content:flex-start;text-align:left" data-act="p11-rename" data-arg="' +
+      esc(kind + '|' + id + (field ? '|' + field : '')) + '">' + esc(label) + '</button>';
+    const offSw = (id, on) =>
+      '<button class="con-sw" role="switch" aria-checked="' + !on + '" aria-label="' + (on ? 'Отключить' : 'Включить') + ' значение" data-act="p11-off" data-arg="' +
+      esc(kind + '|' + id + '|' + (on ? '0' : '1')) + '"></button>';
+    let html = '';
+    if (kind === 'SPHERES') {
+      base.forEach((sp, i) => {
+        html += '<tr><td>' + nameBtn(sp.id, sp.name) + '</td><td class="cap">' + esc(sp.id) + '</td>' +
+          '<td class="r">' + ordBtn(sp.id, -1, i === 0) + ordBtn(sp.id, 1, i === base.length - 1) + '</td>' +
+          '<td class="r">' + offSw(sp.id, off(sp.id)) + '</td></tr>';
+        (sp.subs || []).forEach(sub => {
+          html += '<tr class="con-subrow"><td style="padding-left:26px">' + nameBtn(sub.id, sub.name) +
+            ' <span class="cap">подотрасль</span></td><td class="cap">' + esc(sub.id) + '</td>' +
+            '<td class="r cap">—</td><td class="r">' + offSw(sub.id, off(sub.id)) + '</td></tr>';
+        });
+      });
+      return html;
+    }
+    if (kind === 'SEEK') {
+      base.forEach((x, i) => {
+        html += '<tr><td>' + nameBtn(x.id, x.seek, 'seek') + '</td><td>' + nameBtn(x.id, x.give, 'give') + '</td>' +
+          '<td class="cap">' + esc(x.id) + '</td>' +
+          '<td class="r">' + ordBtn(x.id, -1, i === 0) + ordBtn(x.id, 1, i === base.length - 1) + '</td>' +
+          '<td class="r">' + offSw(x.id, off(x.id)) + '</td></tr>';
+      });
+      return html;
+    }
+    base.forEach((x, i) => {
+      const nm = x.name || x.seek || x.give || x.id;
+      html += '<tr><td>' + nameBtn(x.id, nm) + '</td><td class="cap">' + esc(x.id) + '</td>' +
+        '<td class="r">' + ordBtn(x.id, -1, i === 0) + ordBtn(x.id, 1, i === base.length - 1) + '</td>' +
+        '<td class="r">' + offSw(x.id, off(x.id)) + '</td></tr>';
+    });
+    return html;
+  }
+
+  function p11TagRows() {
+    const P = F.PANEL; if (!P || !P.taskTags) return '';
+    const tasks = F.dict.TASKS || [];
+    return P.taskTags.map(t => {
+      const cur = dictEdit() ? dictEdit().tagTask(t.tag) : null;
+      return '<tr><td class="cap" style="font-family:var(--font-mono,monospace)">' + esc(t.tag) + '</td>' +
+        '<td class="num">' + t.sessions + '</td><td>' +
+        '<select class="input" style="min-height:40px" data-p11tag="' + esc(t.tag) + '">' +
+        '<option value="">— не разобрано</option>' +
+        tasks.map(x => '<option value="' + esc(x.id) + '"' + (cur === x.id ? ' selected' : '') + '>' + esc(x.name) + '</option>').join('') +
+        '</select></td></tr>';
+    }).join('');
+  }
+
+  D.register('P11', {
+    tab: null,
+    meta: {
+      title: 'P11 · Словари',
+      role: 'Команда организатора',
+      fr: ['RW-ADM-01'],
+      ac: [],
+      what: [
+        'Список справочников v4 с версиями; таблица значений: название, id, порядок, включено.',
+        'Правка названия, порядка и отключение значения сохраняется в состоянии демо и сразу видна в формах.',
+        'Таблица «тег панели — задача» и очередь «Не разобрано»; журнал изменений словаря.'
+      ],
+      rules: [
+        'Отключённое значение скрывается из списков выбора, но ссылки из данных продолжают разрешаться.',
+        'Имена справочников — из TZ_05 6.1–6.7; правки — состояние демо, не исходные данные.'
+      ],
+      depends: ['D-64', 'TZ_05 6.1–6.9, 7.17']
+    },
+    html(ctx) {
+      const ed = dictEdit();
+      const st = D.st('P11');
+      const kind = DICT_KINDS.some(k => k[0] === st.kind) ? st.kind : 'TASKS';
+      const list = F.dict.list(kind) || [];
+      const isPair = kind === 'SEEK';
+      const isSphere = kind === 'SPHERES';
+
+      const dictChips = DICT_KINDS.map(([k, label]) => {
+        const n = (F.dict.list(k) || []).length;
+        const v = ed ? ed.version(k) : 1;
+        return '<button class="chip" style="min-height:40px" data-act="p11-kind" data-arg="' + k + '" aria-pressed="' + (k === kind) + '">' +
+          esc(label) + ' <span class="cap">v' + v + ' · ' + n + '</span></button>';
+      }).join('');
+
+      const thead = isSphere
+        ? '<tr><th>Название</th><th>ID</th><th class="r">Порядок</th><th class="r">Вкл.</th></tr>'
+        : isPair
+        ? '<tr><th>Ищу</th><th>Могу дать</th><th>ID</th><th class="r">Порядок</th><th class="r">Вкл.</th></tr>'
+        : '<tr><th>Название</th><th>ID</th><th class="r">Порядок</th><th class="r">Вкл.</th></tr>';
+
+      const main =
+        '<div class="sec-title" style="margin-top:0">Справочник</div>' +
+        '<div style="display:flex;flex-wrap:wrap;gap:8px;margin-bottom:14px">' + dictChips + '</div>' +
+        '<div class="acc-panel" style="padding:8px 14px;overflow-x:auto">' +
+        '<table class="c-table"><thead>' + thead + '</thead><tbody>' + p11Rows(kind) + '</tbody></table></div>' +
+        '<div style="margin-top:10px;display:flex;gap:10px;align-items:center">' +
+        '<button class="btn btn-ghost btn-sm" data-act="p11-reset" data-arg="' + kind + '">Сбросить правки ' + esc(kindLabel(kind).toLowerCase()) + '</button>' +
+        '<span class="cap">версия v' + (ed ? ed.version(kind) : 1) + ' · значений: ' + list.length + '</span></div>';
+
+      // правая колонка: теги панели, неразобранное, журнал
+      const P = F.PANEL || {};
+      const unmapped = (P.taskTags || []).filter(t => ed && !ed.tagTask(t.tag));
+      const tagRows = p11TagRows();
+      const right =
+        '<div class="sec-title" style="margin-top:0">Теги панели и задачи</div>' +
+        (tagRows ? '<div class="acc-panel" style="padding:4px 14px;overflow-x:auto"><table class="c-table"><thead><tr><th>Тег панели</th><th class="num">Сессий</th><th>Задача</th></tr></thead><tbody>' + tagRows + '</tbody></table></div>'
+          : '<div class="cap">нет данных снимка панели</div>') +
+        '<div class="sec-title">Не разобрано · ' + unmapped.length + '</div>' +
+        (unmapped.length
+          ? unmapped.map(t => '<div class="feed-item"><span class="feed-kind" style="background:var(--warn,#e0a030)"></span><div style="flex:1"><div class="feed-text cap">' + esc(t.tag) + '</div><div class="feed-time">' + t.sessions + ' ' + D.plural(t.sessions, ['сессия', 'сессии', 'сессий']) + '</div></div></div>').join('')
+          : '<div class="cap">Все теги панели сопоставлены задачам.</div>') +
+        '<div class="sec-title">Журнал изменений</div>' +
+        ((ed && ed.data.log.length)
+          ? ed.data.log.slice(0, 10).map(e => '<div class="feed-item"><span class="feed-kind" style="background:var(--accent-solid)"></span><div style="flex:1"><div class="feed-text">' + esc(e.what) + '</div><div class="feed-time">' + esc(e.who) + ' · ' + esc(new Date(e.t).toLocaleString('ru-RU')) + '</div></div></div>').join('')
+          : '<div class="cap">Изменений ещё не было.</div>');
+
+      return consoleShell('P11', 'Словари', 'справочники v4 · правки сохраняются в состоянии демо', main, right);
+    },
+    mount(host) {
+      host.querySelectorAll('select[data-p11tag]').forEach(sel => {
+        sel.addEventListener('change', () => {
+          const ed = dictEdit(); if (!ed) return;
+          const tag = sel.getAttribute('data-p11tag');
+          const v = sel.value;
+          ed.setTag(tag, v === '' ? null : v);
+          ed.log('Соответствие: ' + tag + ' = ' + (v === '' ? 'не разобрано' : (F.dict.name('TASKS', v) || v)));
+          rerender();
+        });
+      });
+    }
+  });
+
+  function p11ArgParse(arg) { const p = String(arg || '').split('|'); return { kind: p[0], id: p[1], field: p[2], val: p[3] }; }
+  D.action('p11-kind', el => { D.st('P11').kind = el.dataset.arg; rerender(); });
+  D.action('p11-rename', el => {
+    const a = p11ArgParse(el.dataset.arg);
+    const cur = (F.dict.get(a.kind, a.id) || {});
+    const curName = a.field ? (cur[a.field] || '') : (cur.name || '');
+    dialog('Название значения',
+      '<div class="con-field"><label>' + esc(kindLabel(a.kind)) + ' · ' + esc(a.id) + (a.field ? ' · ' + esc(a.field === 'seek' ? 'Ищу' : 'Могу дать') : '') + '</label>' +
+      '<input class="input" id="p11-name-in" maxlength="80" value="' + esc(curName) + '"></div>' +
+      '<div class="con-sheet-note">Изменение сразу видно в формах и списках выбора. Пустое поле вернёт исходное название.</div>',
+      'Сохранить', 'p11-name-ok', el.dataset.arg);
+    setTimeout(() => { const i = document.getElementById('p11-name-in'); if (i) i.focus(); }, 60);
+  });
+  D.action('p11-name-ok', el => {
+    const a = p11ArgParse(el.dataset.arg);
+    const ed = dictEdit(); if (!ed) return;
+    const v = val('p11-name-in');
+    if (a.field) { ed.setPairName(a.kind, a.id, a.field, v); }
+    else { ed.setName(a.kind, a.id, v); }
+    ed.log('Словарь «' + kindLabel(a.kind) + '»: ' + a.id + (a.field ? '.' + a.field : '') + ' = «' + (v || 'исходное') + '»');
+    D.closeSheet(); rerender();
+    D.toast('Сохранено в словаре');
+  });
+  D.action('p11-move', el => {
+    const a = p11ArgParse(el.dataset.arg);
+    const ed = dictEdit(); if (!ed) return;
+    ed.move(a.kind, a.id, parseInt(a.field, 10));
+    ed.log('Словарь «' + kindLabel(a.kind) + '»: порядок ' + a.id + (a.field === '-1' ? ' выше' : ' ниже'));
+    rerender();
+  });
+  D.action('p11-off', el => {
+    const a = p11ArgParse(el.dataset.arg);
+    const ed = dictEdit(); if (!ed) return;
+    const off = a.field === '1';
+    ed.setOff(a.kind, a.id, off);
+    ed.log('Словарь «' + kindLabel(a.kind) + '»: ' + a.id + (off ? ' отключено' : ' включено'));
+    rerender();
+  });
+  D.action('p11-reset', el => {
+    const ed = dictEdit(); if (!ed) return;
+    ed.reset(el.dataset.arg);
+    ed.log('Словарь «' + kindLabel(el.dataset.arg) + '»: правки сброшены');
+    rerender();
+    D.toast('Правки словаря сброшены');
+  });
+
+  /* ---------- P12 Снимок панели (RW-ADM-02) ----------
+     Дата и сводка снимка панели, различия с предыдущим, покрытие разметки по дням и залам
+     (порог публикации 100%), расхождения, соответствие тегов задачам. «Применить снимок» — тост + журнал. */
+  function p12CovTable(rows, keyName) {
+    return '<div class="acc-panel" style="padding:4px 14px;overflow-x:auto"><table class="c-table"><thead><tr><th>' + keyName + '</th>' +
+      '<th class="num">Сессий</th><th class="num">С задачей</th><th class="num">С форматом</th><th>Порог 100%</th></tr></thead><tbody>' +
+      rows.map(r => {
+        const okT = r.taskShare >= 100, okF = r.formatShare >= 100;
+        return '<tr><td class="t-name">' + esc(r.label || r.name || r.id) + '</td>' +
+          '<td class="num">' + r.sessions + '</td>' +
+          '<td class="num">' + r.taskShare + '%</td><td class="num">' + r.formatShare + '%</td>' +
+          '<td>' + (okT && okF ? '<span class="cap" style="color:var(--ok,#3a7)">готово</span>' :
+            '<span style="color:var(--warn,#c80)">не полное покрытие</span>') + '</td></tr>';
+      }).join('') + '</tbody></table></div>';
+  }
+
+  D.register('P12', {
+    tab: null,
+    meta: {
+      title: 'P12 · Снимок панели',
+      role: 'Команда организатора',
+      fr: ['RW-ADM-02'],
+      ac: [],
+      what: [
+        'Снимок программы из панели: дата журнала, сводка по сессиям, залам, форматам и состояниям.',
+        'Различия с предыдущим снимком, покрытие разметки по дням и залам с порогом публикации 100%, расхождения.',
+        '«Применить снимок» фиксирует применение в демо (тост и запись в журнал).'
+      ],
+      rules: [
+        'Данные — только агрегаты panel_2027.json: названий сессий и фамилий в снимке нет.',
+        'Публикация программы требует 100% разметки задачами и форматами.'
+      ],
+      depends: ['D-66', 'D-67', 'TZ_05 7.17']
+    },
+    html(ctx) {
+      const P = F.PANEL || {};
+      const T = P.totals || {};
+      if (!P.totals) return consoleShell('P12', 'Снимок панели', 'нет данных fx_panel.js', '<div class="cap">Файл данных не загружен.</div>', '');
+      const st = D.st('P12');
+
+      const tiles = [
+        ['Сессий', T.sessions], ['Залов', T.halls], ['Форматов', T.formatsUsed + ' из ' + T.formats],
+        ['С задачей', T.withTask + ' · ' + Math.round(T.withTask / T.sessions * 100) + '%']
+      ].map(([l, v]) => '<div class="stat-tile"><span class="num">' + v + '</span><span class="lbl">' + l + '</span></div>').join('');
+
+      const diffRows = P.diff ? [
+        ['Сессий', 'было ' + P.diff.sessions.from + ', стало ' + P.diff.sessions.to],
+        ['Форматов', 'было ' + P.diff.formats.from + ', стало ' + P.diff.formats.to],
+        ['Залов', 'было ' + P.diff.halls.from + ', стало ' + P.diff.halls.to]
+      ] : [];
+      (P.prev && P.prev.capacityDiff || []).forEach(c => diffRows.push(['Вместимость · ' + c.hall, 'было ' + c.from + ', стало ' + c.to + ' ' + D.plural(c.to, ['место', 'места', 'мест'])]));
+
+      const zones = (P.zonesKT || []).map(z =>
+        '<div class="feed-item"><span class="feed-kind" style="background:' + (z.mapped ? 'var(--accent-solid)' : 'var(--err)') + '"></span>' +
+        '<div style="flex:1"><div class="feed-text">' + esc(z.name) + (z.mapped ? '' : ' · нет в словаре') + '</div>' +
+        '<div class="feed-time">' + z.sessions + ' ' + D.plural(z.sessions, ['сессия', 'сессии', 'сессий']) + '</div></div></div>').join('');
+
+      const main =
+        '<div class="stat-tiles four" style="margin-bottom:16px">' + tiles + '</div>' +
+        '<div class="sec-title" style="margin-top:0">Снимок от ' + esc((P.fetchedAt || '').slice(0, 10)) + ' · ' + esc(P.title || '') + '</div>' +
+        '<div class="acc-panel" style="padding:8px 14px"><table class="c-table"><thead><tr><th>Показатель</th><th>Изменение</th></tr></thead><tbody>' +
+        diffRows.map(r => '<tr><td>' + esc(r[0]) + '</td><td class="num">' + esc(r[1]) + '</td></tr>').join('') +
+        '</tbody></table></div>' +
+        '<div class="sec-title">Покрытие разметки по дням</div>' + p12CovTable(P.coverage.days || [], 'День') +
+        '<div class="sec-title">Покрытие разметки по залам</div>' + p12CovTable(P.coverage.halls || [], 'Зал') +
+        '<div class="sec-title">Расхождения · ' + (P.discrepancies || []).length + '</div>' +
+        '<div class="acc-panel" style="padding:8px 14px">' + (P.discrepancies || []).map(d =>
+          '<div class="feed-item"><span class="feed-kind" style="background:var(--err)"></span><div style="flex:1"><div class="feed-text">' + esc(d.text) + '</div></div></div>').join('') + '</div>' +
+        '<div class="sec-title">Зоны КипяТОЛК · ' + (P.zoneSessions || 0) + ' ' + D.plural(P.zoneSessions || 0, ['сессия', 'сессии', 'сессий']) + '</div>' + zones +
+        '<div class="sec-title">Форматы программы · ' + (P.formatsUsed || 0) + '</div>' +
+        '<div class="acc-panel" style="padding:4px 14px;overflow-x:auto"><table class="c-table"><thead><tr><th>Формат</th><th class="num">Сессий</th></tr></thead><tbody>' +
+        (P.formats || []).map(f => '<tr><td>' + esc(f.name) + '</td><td class="num">' + f.count + '</td></tr>').join('') + '</tbody></table></div>';
+
+      const tags = P.taskTags || [];
+      const unmapped = tags.filter(t => !(dictEdit() && dictEdit().tagTask(t.tag)));
+      const right =
+        '<button class="btn btn-primary btn-block" data-act="p12-apply" style="min-height:48px">Применить снимок</button>' +
+        (st.applied ? '<div class="cap" style="margin-top:8px">Последнее применение: ' + esc(st.applied) + '</div>' : '') +
+        '<div class="sec-title">Теги задач · ' + tags.length + '</div>' +
+        '<div class="cap">Сопоставлено: ' + (tags.length - unmapped.length) + ' из ' + tags.length +
+        (unmapped.length ? ' · не разобрано: ' + unmapped.length : '') + '. Разбор — на экране «Словари» (P11).</div>' +
+        '<div class="sec-title">Время начала</div>' +
+        '<div class="acc-panel" style="padding:8px 14px"><table class="c-table"><tbody>' +
+        [['До 12:00', 'morning'], ['12:00–18:00', 'main'], ['После 18:00', 'evening']].map(([l, k]) =>
+          '<tr><td>' + l + '</td><td class="num">' + ((P.timeOfDay || {})[k] || 0) + '</td></tr>').join('') + '</tbody></table></div>' +
+        '<div class="sec-title">Состояния публикации</div>' +
+        '<div class="cap">' + Object.keys(P.states && P.states.publication || {}).map(k => esc(k) + ': ' + P.states.publication[k]).join(' · ') + '</div>';
+
+      return consoleShell('P12', 'Снимок панели', 'программа из панели · ' + esc(P.fetchedAt || '') + ' · демо-данные', main, right);
+    }
+  });
+  D.action('p12-apply', () => {
+    const P = F.PANEL || {}, T = P.totals || {};
+    D.st('P12').applied = new Date().toLocaleString('ru-RU');
+    audit('Организатор', 'Применён снимок панели 2027', 'публикация программы',
+      P.prev ? P.prev.sessions + ' ' + D.plural(P.prev.sessions, ['сессия', 'сессии', 'сессий']) : 'нет данных',
+      T.sessions + ' ' + D.plural(T.sessions, ['сессия', 'сессии', 'сессий']) + ' · ' + (T.formatsUsed || 0) + ' ' + D.plural(T.formatsUsed || 0, ['формат', 'формата', 'форматов']));
+    rerender();
+    D.toast('Снимок применён: программа обновлена (' + (T.sessions || 0) + ' ' + D.plural(T.sessions || 0, ['сессия', 'сессии', 'сессий']) + ')');
+  });
+
+  /* ---------- P13 · Обращения: заявки «Как расширить билет» от участников (D-78, RW-PATH-05) ---------- */
+  const REQ_STATUS = { new: 'новая', in_work: 'в работе', done: 'закрыта' };
+  D.register('P13', {
+    tab: null,
+    meta: {
+      title: 'P13 · Обращения',
+      role: 'Команда организатора',
+      fr: ['RW-PATH-05'],
+      ac: [],
+      what: [
+        'Заявки участников «Написать менеджеру» из листа «Как расширить билет»: сессия, тариф участника, время отправки.',
+        'Статус заявки: новая, в работе, закрыта. Менеджер отвечает вне приложения, здесь фиксируется ход.'
+      ],
+      rules: [
+        'Заявка создаётся только действием участника в листе «Как расширить билет»; оплаты в приложении нет (D-08).',
+        'Открытые заявки видны первыми; группа «меньше 5» не применяется — список персональный.'
+      ],
+      depends: ['D-78', 'RW-PATH-05']
+    },
+    html(ctx) {
+      const reqs = Array.isArray(F.TICKET_REQUESTS) ? F.TICKET_REQUESTS.slice() : [];
+      const open = reqs.filter(r => r.status !== 'done');
+      const closed = reqs.filter(r => r.status === 'done');
+      const row = r =>
+        '<tr><td>' + esc(r.session || '—') + '</td><td>' + esc(r.tariff || '—') + '</td>' +
+        '<td>' + esc((r.at || '').slice(0, 16).replace('T', ' ')) + '</td>' +
+        '<td>' + esc(REQ_STATUS[r.status] || r.status || 'новая') + '</td>' +
+        '<td><button class="btn btn-ghost btn-sm" data-act="p13-req" data-arg="' + esc(r.id) + '">' +
+        (r.status === 'done' ? 'Вернуть в работу' : 'Закрыть') + '</button></td></tr>';
+      const main =
+        '<div class="sec-title" style="margin-top:0">Открытые · ' + open.length + '</div>' +
+        (open.length ? '<div class="acc-panel" style="padding:4px 14px;overflow-x:auto"><table class="c-table"><thead><tr>' +
+          '<th>Сессия</th><th>Тариф</th><th>Отправлена</th><th>Статус</th><th></th></tr></thead><tbody>' +
+          open.map(row).join('') + '</tbody></table></div>'
+          : '<div class="cap">Открытых заявок нет. Они появляются, когда участник нажимает «Написать менеджеру» в листе «Как расширить билет».</div>') +
+        '<div class="sec-title">Закрытые · ' + closed.length + '</div>' +
+        (closed.length ? '<div class="acc-panel" style="padding:4px 14px;overflow-x:auto"><table class="c-table"><thead><tr>' +
+          '<th>Сессия</th><th>Тариф</th><th>Отправлена</th><th>Статус</th><th></th></tr></thead><tbody>' +
+          closed.map(row).join('') + '</tbody></table></div>'
+          : '<div class="cap">Закрытых заявок пока нет.</div>');
+      const right =
+        '<div class="sec-title" style="margin-top:0">Как работает</div>' +
+        '<div class="cap">Участник видит лист «Как расширить билет» на закрытой для его тарифа сессии. ' +
+        'Кнопка «Написать менеджеру» создаёт заявку здесь; страница тарифов открывается на сайте (в демо не открывается).</div>' +
+        '<div class="sec-title">Всего заявок</div><div class="stat-tile"><span class="num">' + reqs.length + '</span></div>';
+      return consoleShell('P13', 'Обращения', 'заявки на расширение билета', main, right);
+    }
+  });
+  D.action('p13-req', el => {
+    const r = (F.TICKET_REQUESTS || []).find(x => x.id === el.dataset.arg);
+    if (!r) { return; }
+    r.status = r.status === 'done' ? 'new' : 'done';
+    audit('Менеджер', r.status === 'done' ? 'Закрыта заявка на билет' : 'Заявка возвращена в работу',
+      'обращение ' + r.id, '', r.session || 'без сессии');
+    rerender();
+    D.toast(r.status === 'done' ? 'Заявка закрыта' : 'Заявка снова открыта');
+  });
+
+  /* ---------- P5: параметры правил волны 3 (реестр DEV-05, FIX.logic.params) ----------
+     Значения меняются сразу для всех экранов (порядок каталога, пороги «Круга» и «Кто идёт», сборка пути); переопределения хранятся в FIX.PARAMS_OVR. */
+  const W3_PARAMS = [
+    ['daypart.morning_end', 'Конец утра (группа «Утро»)', 'время ЧЧ:ММ'],
+    ['daypart.evening_start', 'Начало вечера (группа «Вечер»)', 'время ЧЧ:ММ'],
+    ['circle.min_group', 'Порог «Круга»: меньше — предупреждение «мало участников»', 'человек'],
+    ['circle.scale_gap_min', 'Расхождение масштаба с открытыми данными, при котором вес снижается', 'диапазонов'],
+    ['attendance.min_visible', 'Порог «Кто идёт»: имена видны от стольких разрешивших', 'человек'],
+    ['attendance.avatars_max', 'Аватаров в стопке «Кто идёт»', 'штук'],
+    ['attendance.introduce_max', 'Людей в блоке «С кем познакомиться»', 'штук'],
+    ['catalog.rotation_min', 'Шаг вращения равных компаний в каталоге КипяТОЛК', 'минут'],
+    ['path.items_day_max', 'Пунктов в день, не больше', 'штук'],
+    ['path.balanced', 'Деловых пунктов в варианте «Баланс»', 'штук'],
+    ['path.max_business', 'Деловых пунктов в варианте «Максимум бизнеса»', 'штук'],
+    ['path.leisure_business_max', 'Деловых пунктов в варианте «Отдых и семья»', 'штук'],
+    ['path.other_ticket_max_share_pct', 'Доля группы «С другим билетом» в списке дня', '%'],
+    ['path.gap_show_min', 'Показывать промежуток между пунктами от', 'минут'],
+    ['path.buffer_min', 'Запас между соседними пунктами', 'минут'],
+    ['path.travel_unknown_min', 'Переезд, если связи между залами нет', 'минут'],
+    ['path.alternatives_max', 'Вариантов замены пункта, до', 'штук'],
+    ['path.stand_min', 'Время на стенд', 'минут']
+  ];
+  const w3Row = ([key, label, unit]) => {
+    const v = F.logic.params.get(key), def = F.logic.params.DEFAULTS[key], changed = JSON.stringify(v) !== JSON.stringify(def);
+    return '<tr><td>' + esc(label) + '<div class="kbc-ref">' + esc(key) + '</div></td><td class="num"><b>' + esc(String(v)) + '</b> <span class="cap">' + esc(unit) + '</span>' +
+      (changed ? '<div class="kbc-ref">по умолчанию ' + esc(String(def)) + '</div>' : '') + '</td>' +
+      '<td><button class="btn btn-ghost btn-sm" data-act="p5w3-edit" data-arg="' + esc(key) + '">Изменить</button></td></tr>';
+  };
+  const w3Block = () => '<div class="sec-title">Параметры правил · волна 3</div>' +
+    '<div class="cap" style="margin-bottom:8px">Реестр DEV-05. Значение действует сразу: порядок каталога, пороги «Круга» и «Кто идёт», сборка пути.</div>' +
+    '<div class="acc-panel" style="padding:4px 14px;overflow-x:auto"><table class="c-table con-ptbl"><thead><tr><th>Параметр</th><th>Значение</th><th></th></tr></thead><tbody>' +
+    W3_PARAMS.map(w3Row).join('') + '</tbody></table></div>';
+  D.action('p5w3-edit', el => {
+    const row = W3_PARAMS.filter(x => x[0] === el.dataset.arg)[0];
+    if (!row) { return; }
+    const cur = F.logic.params.get(row[0]);
+    dialog('Изменить параметр',
+      '<div class="con-sheet-lead"><b>' + esc(row[1]) + '</b></div><div class="cap">' + esc(row[0]) + ' · сейчас ' + esc(String(cur)) + ' ' + esc(row[2]) + '</div>' +
+      '<div class="field" style="margin-top:10px"><input class="input" id="p5w3-v" type="text" inputmode="' + (typeof cur === 'number' ? 'numeric' : 'text') + '" value="' + esc(String(cur)) + '" aria-label="Новое значение">' +
+      '<div class="u4-err" id="p5w3-v-err"></div></div><div class="con-sheet-note">Изменение запишется в журнал со значениями до и после.</div>',
+      'Сохранить', 'p5w3-save', row[0]);
+  });
+  D.action('p5w3-save', el => {
+    const key = el.dataset.arg, row = W3_PARAMS.filter(x => x[0] === key)[0];
+    if (!row) { return; }
+    const cur = F.logic.params.get(key), raw = val('p5w3-v');
+    let next;
+    if (typeof cur === 'number') {
+      next = Number(raw.replace(',', '.'));
+      if (raw === '' || !isFinite(next) || next < 0) { setErr('p5w3-v', 'Введите число, не меньше нуля'); return; }
+    } else {
+      if (!/^[0-2][0-9]:[0-5][0-9]$/.test(raw)) { setErr('p5w3-v', 'Введите время в формате ЧЧ:ММ'); return; }
+      next = raw;
+    }
+    F.logic.params.set(key, next);
+    audit('Администратор', 'Параметр «' + row[1] + '»', key, String(cur), String(next));
+    D.closeSheet();
+    rerender();
+    D.toast('Параметр сохранён: ' + next);
+  });
+
+
+  /* ---------- P14 · База знаний помощника «i» (RW-ADM-05, C2.17) ---------- */
+  const KIND_NAME = { tz: 'ТЗ', decision: 'Решение', data: 'Данные', param: 'Параметр', map: 'Карта' };
+  const kbHasSource = a => !!(a && a.source && a.source.ref && /^[0-9][0-9][.][0-9][0-9][.][0-9]{4}$/.test(a.verified || ''));
+  const kbPublished = a => kbHasSource(a) && (F.KB_PUBLISHED || {})[a.id] !== false;
+  D.register('P14', {
+    tab: null,
+    meta: {
+      title: 'P14 · База знаний',
+      role: 'Команда организатора',
+      fr: ['RW-ADM-05', 'RW-ASSIST-01'],
+      ac: [],
+      what: [
+        'Статьи помощника «i»: группа, вопрос, источник, дата проверки, переключатель публикации. Без источника и даты проверки статью опубликовать нельзя.',
+        'Вопросы без ответа: что спросили участники, сколько раз, передан ли вопрос службе заботы; кнопка «Отметить обработанным».'
+      ],
+      rules: [
+        'Ответ собирается из данных и параметров демо на момент вопроса; числа и часы в тексте вручную не пишутся.',
+        'Вместимость залов, баллы, рейтинг, мерч и «Собрать стол» в ответах не упоминаются, пока флаги выключены (экран P15).',
+        'Выключенная статья перестаёт отвечать; вопрос участника по ней попадает в «Вопросы без ответа».'
+      ],
+      depends: ['RW-ADM-05', 'D-49', 'D-77']
+    },
+    html() {
+      const arts = (F.KB && F.KB.ARTICLES) || [];
+      const groups = {};
+      ((F.KB && F.KB.GROUPS) || []).forEach(g => { groups[g.id] = g.name; });
+      const rows = arts.map(a => {
+        const ok = kbHasSource(a), on = kbPublished(a);
+        return '<tr class="' + (on ? '' : 'kbc-off') + '"><td class="kbc-grp">' + esc(groups[a.group] || a.group) + '</td>' +
+          '<td class="kbc-q">' + esc(a.q) + '</td>' +
+          '<td><div>' + esc(KIND_NAME[a.source && a.source.kind] || '') + '</div><div class="kbc-ref">' + esc((a.source && a.source.ref) || 'источник не указан') + '</div></td>' +
+          '<td>' + esc(a.verified || '—') + '</td>' +
+          '<td>' + sw('p14-pub', a.id, on, 'Публикация: ' + a.q, ok ? '' : ' disabled aria-disabled="true"') + '</td></tr>';
+      }).join('');
+      const un = (F.KB_UNANSWERED || []).slice().sort((x, y) => (x.handled ? 1 : 0) - (y.handled ? 1 : 0) || (y.count || 0) - (x.count || 0));
+      const unRows = un.map(r =>
+        '<tr class="' + (r.handled ? 'kbc-off' : '') + '"><td class="kbc-q">' + esc(r.text) + '</td><td class="num">' + (r.count || 1) + '</td>' +
+        '<td>' + esc(r.at || '') + '</td><td>' + (r.forwarded ? 'да' : 'нет') + '</td>' +
+        '<td>' + (r.handled ? '<span class="con-unset">обработан</span>'
+          : '<button class="btn btn-ghost btn-sm" data-act="p14-done" data-arg="' + esc(r.id) + '">Отметить обработанным</button>') + '</td></tr>').join('');
+      const pubN = arts.filter(kbPublished).length, openN = un.filter(r => !r.handled).length;
+      const main =
+        '<div class="sec-title" style="margin-top:0">Статьи · ' + arts.length + '</div>' +
+        '<div class="acc-panel" style="padding:4px 14px;overflow-x:auto"><table class="c-table kbc-tbl"><thead><tr>' +
+        '<th>Группа</th><th>Вопрос</th><th>Источник</th><th>Проверено</th><th>Публикация</th></tr></thead><tbody>' + rows + '</tbody></table></div>' +
+        '<div class="sec-title">Вопросы без ответа · ' + un.length + '</div>' +
+        (un.length ? '<div class="acc-panel" style="padding:4px 14px;overflow-x:auto"><table class="c-table kbc-tbl"><thead><tr>' +
+          '<th>Вопрос</th><th class="num">Повторов</th><th>Когда</th><th>Передан службе заботы</th><th></th></tr></thead><tbody>' + unRows + '</tbody></table></div>'
+          : '<div class="cap">Пока таких вопросов нет. Они появляются, когда помощник не нашёл ответ и участник задал вопрос.</div>');
+      const right =
+        '<div class="sec-title" style="margin-top:0">Состояние</div>' +
+        '<div class="stat-tile"><span class="num">' + pubN + ' из ' + arts.length + '</span><span class="cap">статей опубликовано</span></div>' +
+        '<div class="stat-tile"><span class="num">' + openN + '</span><span class="cap">вопросов ждут обработки</span></div>' +
+        '<div class="sec-title">Проверено</div><div class="cap">' + esc((F.KB && F.KB.VERIFIED) || '—') + '</div>';
+      return consoleShell('P14', 'База знаний', 'ответы помощника «i» и вопросы без ответа', main, right);
+    }
+  });
+  D.action('p14-pub', el => {
+    const a = ((F.KB && F.KB.ARTICLES) || []).find(x => x.id === el.dataset.arg);
+    if (!a || !kbHasSource(a)) { D.toast('Без источника и даты проверки статью опубликовать нельзя'); return; }
+    if (!F.KB_PUBLISHED) { F.KB_PUBLISHED = {}; }
+    const was = kbPublished(a);
+    if (was) { F.KB_PUBLISHED[a.id] = false; } else { delete F.KB_PUBLISHED[a.id]; }
+    audit('Администратор', 'Публикация статьи помощника', a.q, was ? 'опубликована' : 'снята', was ? 'снята' : 'опубликована');
+    rerender();
+    D.toast(was ? 'Статья снята с публикации' : 'Статья опубликована');
+  });
+  D.action('p14-done', el => {
+    const r = F.logic.kb.unanswered.handle(F.KB_UNANSWERED || [], el.dataset.arg);
+    if (!r) { return; }
+    audit('Администратор', 'Вопрос без ответа обработан', r.text, '', 'обработан');
+    rerender();
+    D.toast('Вопрос отмечен обработанным');
+  });
+
+  /* ---------- P15 · Флаги функций (C3.19) ---------- */
+  const FLAG_INFO = {
+    dating_field: ['Личные знакомства', 'Поле «Личные знакомства» в профиле (A8P) и в кабинете (L7), взаимная видимость и отдельное согласие. Выключено: функция ждёт юридической проверки (волна 3).'],
+    points_pilot: ['Баллы (пилот)', 'Пилот поощрений за активность и ответы помощника про баллы. Выключено: пилот включают после основных волн (D-32).'],
+    gather_table: ['Собрать стол', 'Групповая бронь стола на несколько участников. Выключено до волны 5 (D-34).'],
+    tabs_v4: ['Новый порядок вкладок', 'Мой путь, Программа, Лента, Участники, КипяТОЛК (D-69). Выключенный флаг возвращает прежний порядок: КипяТОЛК третьей.']
+  };
+  D.register('P15', {
+    tab: null,
+    meta: {
+      title: 'P15 · Флаги функций',
+      role: 'Команда организатора',
+      fr: ['RW-ADM-06'],
+      ac: [],
+      what: [
+        'Четыре флага функций: «Личные знакомства», «Баллы (пилот)», «Собрать стол», «Новый порядок вкладок». Состояние хранится в FIX.FLAGS, переключается здесь и сохраняется между сессиями.',
+        'Каждое переключение — через подтверждение и запись в журнал со значениями до и после.'
+      ],
+      rules: [
+        'Выключенный флаг не показывает интерфейс функции участникам и не попадает в ответы помощника.',
+        '«Личные знакомства» выключено по умолчанию до заключения юриста; включённое поле показывается в A8P и L7 и требует отдельного согласия (журнал согласий).'
+      ],
+      depends: ['D-32', 'D-34', 'D-69', 'RW-ADM-06']
+    },
+    html() {
+      const FL = F.logic.flags;
+      const rows = Object.keys(FLAG_INFO).map(k => {
+        const on = FL.get(k);
+        return '<div class="kbc-flag"><div class="grow"><div class="kbc-flag-t">' + esc(FLAG_INFO[k][0]) + ' · <span class="cap">' + (on ? 'включено' : 'выключено') + '</span></div>' +
+          '<div class="kbc-flag-s">' + esc(FLAG_INFO[k][1]) + '</div></div>' + sw('p15-flag', k, on, FLAG_INFO[k][0]) + '</div>';
+      }).join('');
+      const main = '<div class="acc-panel" style="padding:4px 14px">' + rows + '</div>';
+      const right = '<div class="sec-title" style="margin-top:0">Как работают флаги</div>' +
+        '<div class="cap">Флаг включает или выключает функцию целиком. По умолчанию включён только новый порядок вкладок; остальные функции ждут решения заказчика и юриста.</div>';
+      return consoleShell('P15', 'Флаги функций', 'включение функций без выпуска новой версии', main, right);
+    }
+  });
+  D.action('p15-flag', el => {
+    const k = el.dataset.arg, info = FLAG_INFO[k];
+    if (!info) { return; }
+    const on = F.logic.flags.get(k);
+    dialog(on ? 'Выключить функцию?' : 'Включить функцию?',
+      '<div class="con-sheet-lead"><b>' + esc(info[0]) + '</b></div><div class="cap" style="font-size:13.5px;line-height:1.5;color:var(--ink)">' + esc(info[1]) + '</div>' +
+      '<div class="con-sheet-note">Изменение запишется в журнал со значениями до и после.</div>',
+      on ? 'Выключить' : 'Включить', 'p15-flag-ok', k);
+  });
+  D.action('p15-flag-ok', el => {
+    const k = el.dataset.arg, info = FLAG_INFO[k];
+    if (!info) { return; }
+    const was = F.logic.flags.get(k);
+    F.logic.flags.set(k, !was);
+    audit('Администратор', 'Флаг функции «' + info[0] + '»', '', was ? 'включено' : 'выключено', was ? 'выключено' : 'включено');
+    D.closeSheet();
+    rerender();
+    D.toast(info[0] + ': ' + (was ? 'выключено' : 'включено'));
   });
 })();

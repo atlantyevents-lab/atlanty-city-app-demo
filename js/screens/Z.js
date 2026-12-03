@@ -133,9 +133,14 @@
     const isOwnP = p => !!p && (p.id === 'me' || p.ownerId === 'me' || p.name === ME.name);
     const isOwnPr = p => !!p && (p.companyId === 'co00' || (COMP || []).some(c => c.id === p.companyId && isOwnCo(c)));
 
+    const dict = F.dict || {};
+    const taskNames = ids => (ids || []).map(t => dict.name('TASKS', t)).join(' ');
+    const PPLx = F.PPL || {};
+
     (F.PEOPLE || []).forEach(p => push('Люди', p.name,
       (p.company || '') + (p.role ? ' · ' + p.role : ''), 'F2/' + p.id,
-      (p.name + ' ' + (p.company || '') + ' ' + (p.role || '') + ' ' + (p.use || '') + ' ' + (p.industry || '') + ' ' + (p.goal || '')).toLowerCase(),
+      (p.name + ' ' + (p.company || '') + ' ' + (p.role || '') + ' ' + (p.use || '') + ' ' +
+        (PPLx.indNames ? PPLx.indNames(p).join(' ') : '') + ' ' + (PPLx.goalOf ? (PPLx.goalOf(p.id) || '') : '')).toLowerCase(),
       isOwnP(p) ? 'person' : null));
 
     const sp = F.SPEAKERS || {};
@@ -143,14 +148,17 @@
       const s = sp[k];
       push('Спикеры', s.name,
         (s.company || '') + (s.role ? ' · ' + s.role : ''), 'C5/' + k,
-        (s.name + ' ' + (s.company || '') + ' ' + (s.role || '') + ' ' + (s.lever || '')).toLowerCase(),
+        (s.name + ' ' + (s.company || '') + ' ' + (s.role || '') + ' ' + taskNames(s.expertise)).toLowerCase(),
         isOwnP(s) ? 'person' : null);
     });
 
     const COMP = F.COMPANIES || [];
-    COMP.forEach((c, i) => push('Компании', c.name || c.title,
-      c.industry || c.company || '', 'F12/' + (c.id || ('co' + String(i + 1).padStart(2, '0'))),
-      JSON.stringify(c).toLowerCase(), isOwnCo(c) ? 'company' : null));
+    COMP.forEach((c, i) => {
+      const coNm = c.sphere ? dict.name('SPHERES', c.sub || c.sphere) : (c.company || '');
+      push('Компании', c.name || c.title,
+        coNm, 'F12/' + (c.id || ('co' + String(i + 1).padStart(2, '0'))),
+        (JSON.stringify(c) + ' ' + coNm).toLowerCase(), isOwnCo(c) ? 'company' : null);
+    });
 
     const PROD = F.PRODUCTS || [];
     PROD.forEach((p, i) => push('Продукты', p.name || p.title,
@@ -162,13 +170,13 @@
       const h = F.hall && s.hall ? F.hall(s.hall) : null;
       push('Сессии', s.title,
         (s.day || '') + ' ' + (s.time || '') + (h ? ' · ' + h.name : ''), 'C3/' + s.id,
-        (s.title + ' ' + (s.format || '') + ' ' + (s.lever || '') + ' ' + (s.desc || '') + ' ' +
+        (s.title + ' ' + (s.format || '') + ' ' + taskNames(s.tasks) + ' ' + (dict.name('LABELS', s.label) || '') + ' ' + (s.desc || '') + ' ' +
           (s.speakers || []).map(k => (sp[k] && sp[k].name) || k).join(' ')).toLowerCase());
     });
 
     (F.EXHIBITORS || []).forEach(e => push('Стенды', e.name,
       (e.what || '') + (e.stand ? ' · ' + e.stand : ''), 'H2/' + e.id,
-      (e.name + ' ' + (e.what || '') + ' ' + (e.desc || '') + ' ' + (e.cluster || '') + ' ' + (e.offer || '')).toLowerCase()));
+      (e.name + ' ' + (e.what || '') + ' ' + (e.desc || '') + ' ' + taskNames(e.tasks) + ' ' + (e.offer || '')).toLowerCase()));
 
     Z2_INDEX = out;
     return out;
@@ -238,9 +246,9 @@
       return '<div class="scr">' +
         D.head({ back: 'Z1', eyebrow: 'Оболочка', title: 'Поиск', sub: 'Люди, компании, продукты, сессии, стенды', paren: paren('поиск по подстроке') }) +
         '<div class="z2-body">' +
-        '<div class="z2-field">' + icon('search') +
+        '<div class="as-row"><div class="z2-field">' + icon('search') +
         '<input id="z2-q" class="z2-input" type="search" placeholder="Имя, компания, сессия, стенд" autocomplete="off" value="' + esc(st.q) + '">' +
-        '</div>' +
+        '</div>' + (D.assistBtn ? D.assistBtn() : '') + '</div>' +
         '<div id="z2-results"></div>' +
         '<div style="height:16px"></div>' +
         '</div></div>';

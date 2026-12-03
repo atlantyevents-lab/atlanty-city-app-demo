@@ -25,31 +25,43 @@
   var VIS_INFO = {
     only_me: { id: 'only_me', label: 'Только вы', short: 'Только вы', icon: 'lock',
       desc: 'Поле видите только вы. Подбор учитывает его, но людям оно не показывается.',
-      example: 'По умолчанию: оборот компании, цели, семейное положение, дети.' },
+      example: 'По умолчанию: масштаб компании, цели, семейное положение, дети.' },
     meeting: { id: 'meeting', label: 'Те, с кем у меня встреча', short: 'Те, с кем у меня встреча', icon: 'calendar',
       desc: 'Поле видят люди, с которыми у вас подтверждена или состоялась встреча.',
       example: 'По умолчанию: запрос на фестиваль, Instagram, Telegram.' },
     all: { id: 'all', label: 'Все участники', short: 'Все участники', icon: 'people',
       desc: 'Поле видят все участники фестиваля в карточке и в поиске.',
-      example: 'По умолчанию: имя, компания, сайт, отрасль, сообщества, хобби, спорт, польза.' },
+      example: 'По умолчанию: имя, компания, сайт, сфера, сообщества, хобби, спорт, «могу дать».' },
     partners: { id: 'partners', label: 'Экспоненты и спикеры по согласию', short: 'Экспоненты и спикеры по согласию', icon: 'briefcase',
       desc: 'Поле видят экспоненты и спикеры при сканировании вашего QR и в карточке, если вы дали согласие на передачу контактов.',
       example: 'Например: Telegram и Instagram, которые вы готовы показать экспоненту на стенде.' }
   };
 
-  /* Подсказки под полями профиля (список полей и порядок — TAXO.PROFILE_FIELDS, часть 5.3) */
+  /* Подсказки под полями профиля (список полей и порядок — TAXO.PROFILE_FIELDS, TZ_05 6.5–6.6) */
   var PROFILE_HELP = {
     name: 'Из вашего билета. Видно в каталоге и в карточке.',
     company: 'Название компании из билета. Карточка компании открывается из профиля.',
+    city: 'Город, где вы работаете. Помогает найти земляков и соседей по региону.',
     site: 'Адрес сайта компании без внешних ссылок в тексте интро.',
-    industry: 'Одна из 16 отраслей. Используется в подборе людей и решений.',
-    revenue: 'Диапазон, не точное число. По умолчанию используется только подбором; открыть его другим можете вы.',
+    sphere: 'Одна из 17 сфер. Используется в подборе людей и решений.',
+    sub: 'Подотрасль внутри сферы. Уточняет подбор.',
+    scale: 'Диапазон выручки, не точное число. По умолчанию используется только подбором; открыть его другим можете вы.',
+    headcount: 'Размер команды. Подбирает форматы про команду и найм под ваш размер.',
+    stage: 'Стадия компании. Предлагает сверстников и тех, кто уже прошёл вашу стадию.',
+    role: 'Ваша роль в компании. Сводит собственников с собственниками, инвесторов с компаниями.',
+    geoNow: 'Где вы работаете сейчас.',
+    geoPlan: 'Куда планируете расширяться.',
+    model: 'Модель продаж: B2B, B2C и другие.',
+    segment: 'Сегмент ваших клиентов.',
     communities: 'Можно выбрать несколько. «Не состою» считается заполненным полем.',
-    hobby: 'Помогает подбору и разговору за кофе.',
-    sport: 'Помогает подбору спортивных и семейных форматов.',
-    usefulness: 'Чем вы можете быть полезны другим участникам.',
-    request: 'Что решить за 30–90 дней. Правится в разделе «Цели и запросы».',
-    goals: 'От одной до пяти целей, одна главная. Правятся в разделе «Цели и запросы».',
+    hobbies: 'Хотя бы одно из списка или своё. Помогает подбору неформальных встреч.',
+    sports: 'Спортивные активности. Предлагает утренние и спортивные форматы.',
+    expertise: 'Темы, в которых вы разбираетесь. Предлагает вас наставником и в блок «Могу помочь».',
+    seek: 'Хотя бы одно. Те, кто может это дать, найдут вас.',
+    give: 'Хотя бы одно. Пары с «Ищу» других людей.',
+    givePhrase: 'Короткая фраза до 140 знаков о том, что вы даёте.',
+    goalsYear: 'От одной до трёх задач на год, одна главная. Правятся в разделе «Цели и запросы».',
+    taskNow: 'Главная задача на 30–90 дней. Правится в разделе «Цели и запросы».',
     instagram: 'Ссылка на профиль. Видна только тем, кому вы её открыли.',
     family: 'Подтягивается из вашего билета, подтверждается в разделе «Семья и команда».',
     kids: 'Число детей. Подтягивается из вашего билета, подтверждается в разделе «Семья и команда».',
@@ -66,31 +78,28 @@
       sub: 'Уровни видимости задаются по каждому полю на вкладке «Видимость». Отзыв согласия убирает вас из каталога.',
       ver: 'редакция от 15.11.2026', given: '12.02.2027' },
     { id: 'scan', title: 'Передавать контакты экспонентам при сканировании', def: true,
-      sub: 'Экспонент при сканировании QR видит поля уровня «Экспоненты и спикеры по согласию». Без согласия видны только имя и компания.',
+      sub: 'Экспонент, чей QR-код вы сканируете, видит поля уровня «Экспоненты и спикеры по согласию». Без согласия видны только имя и компания.',
       ver: 'редакция от 15.11.2026', given: '12.02.2027' },
     { id: 'notify', title: 'Уведомления', def: true,
-      sub: 'Типы и каналы настраиваются отдельно: «Мой путь», «Лента», «Чаты встреч», встречи и записи.',
+      sub: 'Новости, изменения пути и напоминания о встречах — в Telegram и на e-mail. Типы и каналы настраиваются отдельно.',
       ver: 'редакция от 15.11.2026', given: '12.02.2027', link: 'B3' },
     /* Текст — решение ведущего (D-44, Д-13): состав данных названа, контакты других людей не передаются; внутренних пометок нет.
        Версия текста не называется (редакция юриста не передана): строка версии у согласия пустая и не показывается. */
     { id: 'club', title: 'Передавать мои данные клубу «Атланты»', def: false,
-      sub: 'Профиль (имя, компания, отрасль, цели и запрос) и итоги фестиваля. Контакты других людей не передаются. Согласие необязательное, можно отозвать в любой момент.',
+      sub: 'Профиль (имя, компания, сфера, цели и запрос) и итоги фестиваля. Контакты других людей не передаются. Согласие необязательное, можно отозвать в любой момент.',
       ver: '', given: null }
   ];
   /* дата выдачи, которую L6 показывает у выданного согласия: берётся из FIX.CONSENTS[i].given (A4 и L6 пишут её сюда) */
 
   /* ================= цели и запросы (L8) ================= */
 
-  /* Формулировки целей ME по доменам (ME.goals3 из fx_shared.js: первые две привязаны к доменам G2 и G6) */
-  var GOAL_NOTES = {
-    G2: 'Открыть склады в двух новых регионах за год',
-    G6: 'Найти партнёра по доставке на юге'
-  };
+  /* Формулировки целей ME по задачам словаря (goalsYear из fx_shared.js: phrase — «что должно получиться») */
+  var GOAL_NOTES = {};
 
   /* История изменений: время, поле, прежнее и новое значение (FR-PROF-11, AC-PROF-11) */
   var GOALS_HISTORY = [
     { id: 'gh1', time: '12.02.2027, 18:42', what: 'Цели', from: '—',
-      to: 'Главная: «Вырасти и масштабировать бизнес»; ещё: «Окружение: партнёры, клиенты, связи»' },
+      to: 'Главная: «Масштабировать бизнес»; ещё: «Найти партнёров, клиентов и связи», «Вырастить продажи»' },
     { id: 'gh2', time: '12.02.2027, 18:44', what: 'Запрос на 30–90 дней', from: '—',
       to: 'Хочу масштабироваться на новые регионы и найти партнёров по складской логистике' },
     { id: 'gh3', time: '20.02.2027, 09:15', what: 'Горизонт запроса', from: '30 дней', to: '60 дней' }
@@ -287,7 +296,7 @@
         why: 'сейчас выбрано «Просто знакомиться»', link: 'L8', remind: false });
     } else {
       items.push({ id: 'rd-req', stage: 'st2', src: 'request', title: 'Проверить, что сделано по запросу', due: 'до 30.04',
-        why: 'ваш запрос: ' + (PS.requestTask || 'свой текст'), link: 'L8', remind: false });
+        why: 'ваш запрос: ' + (PS.requestLabel() || 'свой текст'), link: 'L8', remind: false });
     }
     studyList().filter(function (ex) { return FIX.exhibitor && FIX.exhibitor(ex); }).slice(0, 2).forEach(function (ex, i) {
       var e = FIX.exhibitor(ex);
@@ -310,7 +319,7 @@
     items.push({ id: 'rd-rev', stage: 'st3', src: 'request', title: 'Пересмотреть запрос и цели', due: 'до 15.06',
       why: 'запрос действует ' + PS.horizon + ' ' + plural(PS.horizon, ['день', 'дня', 'дней']), link: 'L8', remind: true });
     if (goals.length) {
-      items.push({ id: 'rd-end', stage: 'st4', src: 'goal', title: 'Подвести итоги по целям', due: 'до 31.07', why: 'ваши цели: ' + goals.length + ' из 5', link: 'L8', remind: false });
+      items.push({ id: 'rd-end', stage: 'st4', src: 'goal', title: 'Подвести итоги по целям', due: 'до 31.07', why: 'ваши цели: ' + goals.length + ' из 3', link: 'L8', remind: false });
     }
     return items;
   }
@@ -319,14 +328,18 @@
   /* «Куда ещё сходить»: подсказки без названий конкретных мероприятий (списка и дат заказчик не передал); причины из вашего профиля.
      Подсказок клуба нет: функций клуба в объёме нет (D-32, D-44), клубу передаются только данные по согласию. */
   function roadmapTips() {
-    var tips = [], v = PS.val;
-    if (v.industry) { tips.push({ id: 'tp1', title: 'Отраслевые встречи по вашей отрасли', why: 'ваша отрасль: ' + v.industry, stage: 'st2' }); }
+    var tips = [], v = PS.val, b = biz0();
+    var sph = b.sphere ? FIX.dict.name('SPHERES', b.sphere) : '';
+    if (sph) { tips.push({ id: 'tp1', title: 'Встречи предпринимателей вашей сферы', why: 'ваша сфера: ' + sph.toLowerCase(), stage: 'st2' }); }
     if (PS.goals.length) {
       var m = PS.main || PS.goals[0].code;
       tips.push({ id: 'tp2', title: 'Встречи предпринимателей по вашей главной цели', why: 'ваша цель: ' + PS.goalTitle(m), stage: 'st3' });
     }
-    var hs = [v.hobby, v.sport].filter(Boolean).join(', ');
-    if (hs) { tips.push({ id: 'tp4', title: 'Спортивные и семейные форматы на выходных', why: 'ваши хобби и спорт: ' + hs.toLowerCase(), stage: 'st3' }); }
+    var names = function (ids, customs) {
+      return (ids || []).map(function (x) { return FIX.dict.name('HOBBIES', x); }).concat(customs || []);
+    };
+    var hs = names(v.hobbies, v.hobbiesCustom).concat(names(v.sports, v.sportsCustom)).join(', ').toLowerCase();
+    if (hs) { tips.push({ id: 'tp4', title: 'Спортивные и семейные форматы на выходных', why: 'ваши хобби и спорт: ' + hs, stage: 'st3' }); }
     return tips;
   }
   Object.defineProperty(FIX, 'ROADMAP_TIPS', { enumerable: true, configurable: true, get: roadmapTips });
@@ -339,8 +352,8 @@
       desc: 'Что такое «Атланты Сити», как устроены три дня и зачем вам Экспо.',
       chapters: ['Что такое «Атланты Сити»', 'Три дня: ритм программы', 'Экспо и встречи на площадке'] },
     { id: 'v2', title: 'О программе', min: 5, author: 'Борис и Александр',
-      desc: 'Залы, рычаги, менторские и практики: как выбирать сессии под свою цель.',
-      chapters: ['Залы и расписание', 'Рычаги: на что смотреть', 'Менторские и экспертные гостиные', 'Практики и питч-сессии'] },
+      desc: 'Залы, задачи, менторские и практики: как выбирать сессии под свою цель.',
+      chapters: ['Залы и расписание', 'Задачи: на что смотреть', 'Менторские и экспертные гостиные', 'Практики и питч-сессии'] },
     { id: 'v3', title: 'О приложении', min: 2, author: 'Борис и Александр',
       desc: 'Мой путь, встречи, лента и приватность за две минуты.',
       chapters: ['Мой путь и «+ Путь»', 'Встречи и заявки', 'Лента и чаты', 'Приватность'] }
@@ -348,8 +361,8 @@
 
   var TOUR = [
     { id: 't1', title: 'Мой путь', ic: 'route', go: 'B1', text: 'Главный экран: что сейчас, что дальше, люди и решения под ваш запрос. Всё найденное добавляется кнопкой «+ Путь».' },
-    { id: 't2', title: 'Программа', ic: 'program', go: 'C1', text: 'Список, сетка, менторские и избранное. Фильтры по залам, рычагам, практикам и меткам досуга.' },
-    { id: 't3', title: 'Маркетплейс', ic: 'market', go: 'H1', text: 'Решения для роста бизнеса, стенды Экспо, КипяTALK и ваш список «Изучить».' },
+    { id: 't2', title: 'Программа', ic: 'program', go: 'C1', text: 'Список, сетка, менторские и избранное. Фильтры по залам, задачам, практикам и меткам досуга.' },
+    { id: 't3', title: 'КипяТОЛК', ic: 'market', go: 'H1', text: 'Решения для роста бизнеса, стенды Экспо, КипяТОЛК и ваш список «Изучить».' },
     { id: 't4', title: 'Участники', ic: 'people', go: 'F1', text: 'Люди и компании, умная строка, «Предметный кофе», заявки и встречи.' },
     { id: 't5', title: 'Лента', ic: 'feed', go: 'R1', text: 'Новости фестиваля, интро участников и чаты встреч. «Мой чат» открывает группу вашего билета в Telegram.' },
     { id: 't6', title: 'Меню и карта', ic: 'menu', go: 'Z1', text: 'Все разделы собраны в меню слева в шапке. Карта площадки — значок в шапке.' },
@@ -395,6 +408,121 @@
     ]
   };
 
+  /* ================= кодекс v4 (W2-A): экран A4C и полный текст в L10 =================
+     Восемь правил брифа qa/v4/W2_BRIEF.md; строка про детскую программу (тексты на согласовании
+     с организаторами — помечены draft); version/date — редакция, при новой версии A4C
+     просит принять заново (FIX.PS.codexPending). pending — демо-переключатель версии (P5). */
+  var CODEX_V4 = {
+    version: '1.0', date: '02.12.2026', pending: null, draft: true,
+    summary: [
+      'Уважение: без оскорблений и дискриминации.',
+      'Контакты: чужие контакты не публикуются и не передаются без согласия владельца.',
+      'Деловая этика: без навязчивых продаж и спама в личных обращениях.',
+      'Фото и видео: съёмка людей — с их согласия, детей других людей — с согласия законных представителей.',
+      'Детская программа: дети в детской зоне под присмотром назначенных взрослых; правила приёма и передачи ребёнка.',
+      'Вечерние форматы: доступ только с 18 лет.',
+      'Безопасность площадки: указания персонала обязательны.',
+      'Последствия: предупреждение, ограничение доступа, удаление записей.'
+    ],
+    /* раздел «Дети и детская программа» — структура RW-LEG-02 (текст готовят юрист и
+       руководитель детской программы, здесь только структура, поэтому draft: true) */
+    kids: {
+      draft: true,
+      title: 'Дети и детская программа',
+      rules: [
+        'Возрастные группы и форматы детской программы определяет организатор; актуальное расписание — в приложении.',
+        'Дети находятся на площадке в детской зоне и только в часы детской программы.',
+        'За ребёнка отвечают родители или сопровождающие; организатор за детей не отвечает.',
+        'Приём и передача ребёнка — только уполномоченным взрослым, которого назвали при записи.',
+        'Детям закрыты взрослые вечерние форматы: вечерняя программа — с 18 лет.',
+        'Фото и видео детей публикуются только с согласия законных представителей.',
+        'В экспо-зоне и КипяТОЛК действуют те же правила детской зоны и сопровождения.',
+        'При вопросах о ребёнке звоните на линию детской программы (номер в приложении и на площадке).'
+      ]
+    },
+    /* полный текст для L10: разделы по правилам черновика; kids — пункты RW-LEG-02 */
+    full: [
+      { id: 'cxv1', title: 'Уважение', ic: 'people', rules: [
+        'Без оскорблений и дискриминации: на площадке, в ленте и в чатах встреч.',
+        '«Нет» принимается без объяснений: не навязывайте общение и встречи.'
+      ] },
+      { id: 'cxv2', title: 'Контакты и данные', ic: 'userPlus', rules: [
+        'Чужие контакты не публикуются и не передаются без согласия владельца.',
+        'Контакты из карточек и со сканера используйте только для знакомства, которое вы обозначили.',
+        'Без согласия человека не добавляйте его в рассылки и не передавайте его данные третьим лицам.'
+      ] },
+      { id: 'cxv3', title: 'Деловая этика', ic: 'briefcase', rules: [
+        'Без навязчивых продаж и спама в личных обращениях.',
+        'В заявках и запросах в ленте пишите, чем можете быть полезны.',
+        'Сделки заключаются участниками самостоятельно; организаторы не отвечают за сделки.'
+      ] },
+      { id: 'cxv4', title: 'Фото и видео', ic: 'scanFace', rules: [
+        'Съёмка людей — только с их согласия.',
+        'Детей других людей нельзя снимать без согласия их законных представителей.',
+        'Опубликованные вами фото и видео других людей можно потребовать удалить.'
+      ] },
+      { id: 'cxv5', title: 'Дети и детская программа', ic: 'user', kids: true, rules: [
+        'Возрастные группы и форматы детской программы определяет организатор; актуальное расписание — в приложении.',
+        'Дети находятся на площадке в детской зоне и только в часы детской программы.',
+        'За ребёнка отвечают родители или сопровождающие; организатор за детей не отвечает.',
+        'Приём и передача ребёнка — только уполномоченным взрослым, которого назвали при записи.',
+        'Детям закрыты взрослые вечерние форматы: вечерняя программа — с 18 лет.',
+        'Фото и видео детей публикуются только с согласия законных представителей.',
+        'В экспо-зоне и КипяТОЛК действуют те же правила детской зоны и сопровождения.',
+        'При вопросах о ребёнке звоните на линию детской программы (номер в приложении и на площадке).'
+      ] },
+      { id: 'cxv6', title: 'Вечерние форматы', ic: 'spark', rules: [
+        'Вечерние форматы — с 18 лет; дети на них не допускаются.',
+        'Правила каждого вечернего формата объявляет организатор на месте.'
+      ] },
+      { id: 'cxv7', title: 'Безопасность площадки', ic: 'alert', rules: [
+        'Указания персонала площадки обязательны.',
+        'При угрозе безопасности следуйте указаниям и сигналам организатора.'
+      ] },
+      { id: 'cxv8', title: 'Последствия нарушений', ic: 'alert', rules: [
+        'Нарушение правил начинается с предупреждения.',
+        'Повторное или грубое нарушение — ограничение доступа к площадке и приложениям фестиваля.',
+        'За публикацию чужих данных и фото без согласия записи и аккаунт могут быть удалены.'
+      ] }
+    ]
+  };
+
+  /* ================= FIX.WHY: «зачем эти данные» по каждому полю профиля (RW-LEG-01…03) =================
+     Поля карточки бизнеса — таблица 6.5, поля человека — 6.6; usedIn — где поле реально читается.
+     whoSees по умолчанию уровня видимости поля (all/meeting/only_me); howDelete — общий путь удаления. */
+  var WHY_DEL = 'Профиль → поле → очистить; полное удаление — «Кабинет» → «Приватность» → «Удалить аккаунт».';
+  var WHY = {
+    name:      { field: 'Имя', why: 'Чтобы вас узнали.', usedIn: 'Карточка в каталоге, подбор, заявки на встречи', whoSees: 'Все участники (уровень поля)', howDelete: WHY_DEL },
+    company:   { field: 'Компания', why: 'Чтобы вас находили по компании.', usedIn: 'Карточка компании, КипяТОЛК, подбор', whoSees: 'Все участники (уровень поля)', howDelete: WHY_DEL },
+    city:      { field: 'Город', why: 'Найти земляков и близких по региону.', usedIn: 'Подбор людей, фильтр по городу', whoSees: 'Все участники (уровень поля)', howDelete: WHY_DEL },
+    site:      { field: 'Сайт', why: 'Связать с карточкой компании и предложить подотрасль.', usedIn: 'Карточка компании, экспонент', whoSees: 'Все участники (уровень поля)', howDelete: WHY_DEL },
+    inn:       { field: 'ИНН', why: 'Связать с карточкой компании и предложить подотрасль.', usedIn: 'Карточка компании (сверка)', whoSees: 'Только вы (по умолчанию)', howDelete: WHY_DEL },
+    sphere:    { field: 'Сфера', why: 'Предложить людей из смежных сфер и решения под ваш рынок.', usedIn: 'Подбор, КипяТОЛК, лента', whoSees: 'Все участники (уровень поля)', howDelete: WHY_DEL },
+    sub:       { field: 'Подотрасль', why: 'Уточняет подбор и каталог внутри сферы.', usedIn: 'Подбор, КипяТОЛК', whoSees: 'Все участники (уровень поля)', howDelete: WHY_DEL },
+    scale:     { field: 'Масштаб', why: 'Показать людей вашего масштаба и на ступень выше.', usedIn: 'Подбор, «Круг»', whoSees: 'По умолчанию только вы; подбор использует значение', howDelete: WHY_DEL },
+    headcount: { field: 'Численность команды', why: 'Подобрать форматы про команду и найм под ваш размер.', usedIn: 'Подбор, «КипяТОЛК»', whoSees: 'Только вы (по умолчанию)', howDelete: WHY_DEL },
+    stage:     { field: 'Стадия', why: 'Предложить сверстников и тех, кто уже прошёл вашу стадию.', usedIn: 'Подбор', whoSees: 'Все участники (уровень поля)', howDelete: WHY_DEL },
+    role:      { field: 'Роль', why: 'Свести собственников с собственниками, инвесторов с компаниями.', usedIn: 'Подбор', whoSees: 'Все участники (уровень поля)', howDelete: WHY_DEL },
+    geoNow:    { field: 'Где работаю', why: 'Найти тех, кто уже работает там, куда вы идёте.', usedIn: 'Подбор по географии', whoSees: 'Все участники (уровень поля)', howDelete: WHY_DEL },
+    geoPlan:   { field: 'Куда расширяюсь', why: 'Найти тех, кто уже работает там, куда вы идёте.', usedIn: 'Подбор по географии', whoSees: 'Все участники (уровень поля)', howDelete: WHY_DEL },
+    model:     { field: 'Модель', why: 'Найти клиентов, поставщиков и партнёров по сегменту.', usedIn: 'Подбор', whoSees: 'Все участники (уровень поля)', howDelete: WHY_DEL },
+    segment:   { field: 'Сегмент клиентов', why: 'Найти клиентов, поставщиков и партнёров по сегменту.', usedIn: 'Подбор', whoSees: 'Все участники (уровень поля)', howDelete: WHY_DEL },
+    communities:{ field: 'Сообщества', why: 'Клубные программы и активности.', usedIn: 'Клубные предложения', whoSees: 'Все участники (уровень поля)', howDelete: WHY_DEL },
+    hobbies:   { field: 'Хобби', why: 'Подобрать неформальные встречи и вечерние форматы.', usedIn: 'Подбор людей, вечерние форматы', whoSees: 'Все участники (уровень поля)', howDelete: WHY_DEL },
+    sports:    { field: 'Спорт', why: 'Предложить утренние тренировки и спортивные форматы.', usedIn: 'Подбор людей, утренние форматы', whoSees: 'Все участники (уровень поля)', howDelete: WHY_DEL },
+    expertise: { field: 'Экспертиза', why: 'Предложить вас как наставника и в блок «Могу помочь».', usedIn: '«Могу помочь», подбор наставников', whoSees: 'Все участники (уровень поля)', howDelete: WHY_DEL },
+    seek:      { field: 'Ищу', why: 'Найти тех, кто может это дать.', usedIn: 'Подбор людей и решений', whoSees: 'Все участники (уровень поля)', howDelete: WHY_DEL },
+    give:      { field: 'Могу дать', why: 'Чтобы те, кто ищет, нашли вас.', usedIn: 'Блок «Могу помочь», подбор людей', whoSees: 'Все участники (уровень поля)', howDelete: WHY_DEL },
+    givePhrase:{ field: 'Фраза «Могу дать»', why: 'Короткое «чем могу быть полезен» для тех, кто ищет.', usedIn: 'Карточка, «Могу помочь»', whoSees: 'Все участники (уровень поля)', howDelete: WHY_DEL },
+    goalsYear: { field: 'Цели', why: 'Построить путь и подобрать людей и решения.', usedIn: '«Мой путь», подбор (главная задача — причина подсказки)', whoSees: 'Только вы; главная задача видна как причина подсказки', howDelete: WHY_DEL },
+    taskNow:   { field: 'Задача на 30–90 дней', why: 'Главная задача на 30–90 дней — основа пути и подбора.', usedIn: '«Мой путь», подбор', whoSees: 'Только вы', howDelete: WHY_DEL },
+    instagram: { field: 'Instagram', why: 'Ссылка на профиль для личного знакомства.', usedIn: 'Карточка, личные знакомства', whoSees: 'По уровню видимости поля', howDelete: WHY_DEL },
+    telegram:  { field: 'Telegram', why: 'Связь по встречам и заявкам.', usedIn: 'Карточка, заявки на встречи', whoSees: 'По уровню видимости поля', howDelete: WHY_DEL },
+    family:    { field: 'Семейное положение', why: 'Предложить семейные форматы.', usedIn: 'Семейные форматы, детская программа', whoSees: 'Только вы', howDelete: WHY_DEL },
+    kids:      { field: 'Дети', why: 'Предложить семейные форматы и детскую программу.', usedIn: 'Семейные форматы, детская программа', whoSees: 'Только вы', howDelete: WHY_DEL },
+    photo:     { field: 'Фото', why: 'Чтобы вас узнали на встрече.', usedIn: 'Карточка, подбор', whoSees: 'Все участники (отдельное согласие)', howDelete: 'Профиль → фото → удалить; согласие отзывается в «Приватности»' }
+  };
+
   /* ================= «Вопросы и ответы» (L11): 12 вопросов, без упоминания внутренних баз организаторов ================= */
   var FAQ = [
     { id: 'q1', cat: 'Билет и вход', q: 'Не приходит код входа, что делать?',
@@ -406,11 +534,11 @@
     { id: 'q4', cat: 'Программа и записи', q: 'Как записаться на сессию, менторскую встречу или гостиную?',
       a: 'Сессию добавьте в «Мой путь» кнопкой «+ Путь». Запись на менторские окна и экспертные гостиные — в разделе «Менторские». Запись всегда подтверждается нажатием кнопки. Если мест нет, можно встать в лист ожидания: освободившееся место придёт уведомлением.' },
     { id: 'q5', cat: 'Программа и записи', q: 'Что такое «Мой путь» и откуда он берётся?',
-      a: 'Мой путь — ваш план на дни фестиваля: сессии, встречи, стенды, досуг. Его собирают правила по вашей цели, запросу, отрасли и тарифу; ИИ только предлагает и объясняет, а изменения совершает ваша кнопка. Пункты экспонентов помечены «на площадке», у каждого пункта есть причина.' },
+      a: 'Мой путь — ваш план на дни фестиваля: сессии, встречи, стенды, досуг. Его собирают правила по вашей цели, запросу, сфере и тарифу; ИИ только предлагает и объясняет, а изменения совершает ваша кнопка. Пункты экспонентов помечены «на площадке», у каждого пункта есть причина.' },
     { id: 'q6', cat: 'Встречи', q: 'Как договориться о встрече с участником?',
       a: 'Откройте карточку человека и нажмите «Хочу встретиться». Напишите приветствие до 280 знаков, приложение предложит окно и стол. Встреча подтверждается обеими сторонами; напоминания придут за 60, 15 и 5 минут.' },
     { id: 'q7', cat: 'ИИ и подбор', q: 'Почему мне показывают именно этих людей и решения?',
-      a: 'Подбор работает автоматически по вашим целям, запросу на 30–90 дней, отрасли, хобби и пользе для других. У каждой рекомендации есть причина. Числовой оценки совпадения нет, отказаться от подбора нельзя: без него приложение не сможет собрать «Мой путь». Оборот по умолчанию используется только подбором.' },
+      a: 'Подбор работает автоматически по вашим целям, запросу на 30–90 дней, сфере, хобби и «могу дать». У каждой рекомендации есть причина. Числовой оценки совпадения нет, отказаться от подбора нельзя: без него приложение не сможет собрать «Мой путь». Масштаб по умолчанию используется только подбором.' },
     { id: 'q8', cat: 'Чаты и лента', q: 'Есть ли в приложении общий чат участников?',
       a: 'Нет. В приложении живут групповые чаты встреч: они создаются из записи с тегом #ивент, действуют до конца фестиваля, их модерирует группа админов. Чат вашего тарифа — группа в Telegram, ссылка в «Мой чат». Личных сообщений в приложении нет: знакомьтесь через заявку.' },
     { id: 'q9', cat: 'Чаты и лента', q: 'Можно ли публиковать рекламу в ленте?',
@@ -424,11 +552,12 @@
   ];
 
   /* ================= заполненность профиля (FR-PROF-13, AC-PROF-06) =================
-     Обязательные поля весят 50 %, остальные — поровну (50 %). Обязательные по FR-PROF-07: имя, компания, сайт, отрасль,
-     оборот, бизнес-сообщества, цель, запрос (или «просто знакомиться»). Необязательные: хобби, спорт, польза, Instagram,
-     семейное положение, дети, Telegram. filled — объект { fieldId: true/false }. */
-  var REQ_FIELDS = ['name', 'company', 'site', 'industry', 'revenue', 'communities', 'goals', 'request'];
-  var OPT_FIELDS = ['hobby', 'sport', 'usefulness', 'instagram', 'family', 'kids', 'telegram'];
+     Обязательные поля весят 50 %, остальные — поровну (50 %). Обязательность берётся из TAXO.PROFILE_FIELDS
+     (required: имя, компания, сфера, масштаб, роль, хобби, «могу дать», «ищу», цели года, задача сейчас — TZ_05 6.5–6.6).
+     Необязательные: город, сайт, подотрасль, численность, стадия, география, модель, сегмент, сообщества, спорт,
+     экспертиза, Instagram, семья, дети, Telegram. filled — объект { fieldId: true/false }. */
+  var REQ_FIELDS = (FIX.TAXO.PROFILE_FIELDS || []).filter(function (f) { return f.required; }).map(function (f) { return f.id; });
+  var OPT_FIELDS = (FIX.TAXO.PROFILE_FIELDS || []).filter(function (f) { return !f.required; }).map(function (f) { return f.id; });
   function profileFill(filled) {
     var r = REQ_FIELDS.filter(function (k) { return filled[k]; }).length;
     var o = OPT_FIELDS.filter(function (k) { return filled[k]; }).length;
@@ -440,7 +569,7 @@
   var CONSENT_TEXT = {
     scan: 'Я разрешаю экспонентам при сканировании моего QR-кода видеть поля профиля уровней «Все участники» и «Экспоненты и спикеры по согласию», а поля уровня «Те, с кем у меня встреча» — если у меня есть встреча с их компанией. Поля уровня «Только вы» не передаются никогда. Без согласия экспонент видит только имя и компанию.',
     /* решение ведущего (D-44, Д-13): дословный текст для участника; тот же текст читает A4 (S1) */
-    club: 'Передавать мои данные клубу «Атланты»: профиль (имя, компания, отрасль, цели и запрос) и итоги фестиваля. Контакты других людей не передаются. Согласие необязательное, можно отозвать в любой момент.',
+    club: 'Передавать мои данные клубу «Атланты»: профиль (имя, компания, сфера, цели и запрос) и итоги фестиваля. Контакты других людей не передаются. Согласие необязательное, можно отозвать в любой момент.',
     ver: 'редакция от 15.11.2026'
   };
   var EXPORT_PARTS = [
@@ -473,11 +602,6 @@
     return '27.02.2027, ' + h + ':' + (mm < 10 ? '0' : '') + mm;
   }
   function clone(o) { return JSON.parse(JSON.stringify(o)); }
-  function domainOf(code) {
-    var list = (FIX.TAXO && FIX.TAXO.DOMAINS) || [];
-    for (var i = 0; i < list.length; i++) { if (list[i].code === code) { return list[i]; } }
-    return null;
-  }
 
   var PS = {
     consents: { pd: true, profile: true, scan: true, notify: true, club: false },
@@ -495,8 +619,15 @@
     agDone: {}, rdDone: {}, rdRemind: {}, post: {}, videos: {}, festSub: false
   };
 
-  /* ---- значения полей профиля: живое чтение ME ---- */
-  var VAL_IDS = ['name', 'company', 'site', 'industry', 'revenue', 'communities', 'hobby', 'sport', 'usefulness', 'instagram', 'telegram', 'family', 'kids'];
+  /* ---- значения полей профиля: живое чтение ME ----
+     Поля карточки бизнеса (6.5) живут в ME.businesses[0]; поля человека (6.6) — прямо в ME. */
+  var BIZ_IDS = ['sphere', 'sub', 'scale', 'headcount', 'stage', 'role', 'geoNow', 'geoPlan', 'model', 'segment', 'inn'];
+  function biz0() {
+    if (!ME.businesses || !ME.businesses.length) { ME.businesses = [{}]; }
+    return ME.businesses[0];
+  }
+  var VAL_IDS = ['name', 'company', 'city', 'site', 'communities', 'hobbies', 'hobbiesCustom', 'sports', 'sportsCustom',
+    'expertise', 'seek', 'give', 'givePhrase', 'instagram', 'telegram', 'family', 'kids'];
   var val = {};
   function defVal(id) {
     Object.defineProperty(val, id, {
@@ -509,43 +640,81 @@
     });
   }
   VAL_IDS.forEach(defVal);
+  BIZ_IDS.forEach(function (id) {
+    Object.defineProperty(val, id, {
+      enumerable: true, configurable: true,
+      get: function () { return biz0()[id]; },
+      set: function (v) { biz0()[id] = v; syncPerson(); }
+    });
+  });
   Object.defineProperty(PS, 'val', { enumerable: true, get: function () { return val; } });
 
-  /* запрос, цели, срок — поля ME (читают B1, F1, F6, N8…) */
-  function defMe(prop, meKey, norm) {
-    Object.defineProperty(PS, prop, {
-      enumerable: true, configurable: true,
-      get: function () { return norm ? norm(ME[meKey]) : ME[meKey]; },
-      set: function (v) { ME[meKey] = v; }
-    });
+  /* запрос, цели, срок — поля ME.taskNow и ME.goalsYear (читают B1, F1, F6, N8…) */
+  if (!ME.taskNow) { ME.taskNow = { task: 'scale', text: '', horizon: 60 }; }
+  Object.defineProperty(PS, 'request', {
+    enumerable: true, configurable: true,
+    get: function () { return ME.taskNow.text || ''; },
+    set: function (v) { ME.taskNow.text = v; }
+  });
+  Object.defineProperty(PS, 'requestTask', {
+    enumerable: true, configurable: true,
+    get: function () { return ME.taskNow.task || ''; },
+    set: function (v) { ME.taskNow.task = v; }
+  });
+  Object.defineProperty(PS, 'justMeet', {
+    enumerable: true, configurable: true,
+    get: function () { return !!ME.justMeet; },
+    set: function (v) { ME.justMeet = !!v; }
+  });
+  Object.defineProperty(PS, 'horizon', {
+    enumerable: true, configurable: true,
+    get: function () { return ME.taskNow.horizon || 60; },
+    set: function (v) { ME.taskNow.horizon = v || 60; }
+  });
+  /* цели года: goalsYear — [{task, phrase, main}] (1–3 задачи словаря); внутри — {code, note, main} для экранов */
+  var goalsList = (ME.goalsYear || []).map(function (g) { return { code: g.task, note: g.phrase || '', main: !!g.main }; });
+  if (!goalsList.length) {
+    goalsList = [{ code: 'scale', note: 'Открыть склады в двух новых регионах за год', main: true },
+      { code: 'partners', note: 'Найти партнёра по доставке на юге', main: false },
+      { code: 'sales', note: 'Познакомиться с закупщиками сетей, которым нужна логистика', main: false }];
   }
-  defMe('request', 'request');
-  defMe('requestTask', 'requestTask');
-  defMe('justMeet', 'justMeet', function (v) { return !!v; });
-  defMe('horizon', 'horizon', function (v) { return v || 60; });
-  defMe('main', 'mainDomain');
-  var goalsList = (ME.domains || []).map(function (c) { return { code: c, note: GOAL_NOTES[c] || '' }; });
   Object.defineProperty(PS, 'goals', {
     enumerable: true, configurable: true,
     get: function () { return goalsList; },
     set: function (v) { goalsList = v; PS.syncMe(); }
   });
-  /* после любой правки списка целей: ME.domains и главная цель (главная всегда среди целей) */
+  Object.defineProperty(PS, 'main', {
+    enumerable: true, configurable: true,
+    get: function () {
+      var m = goalsList.filter(function (g) { return g.main; })[0] || goalsList[0];
+      return m ? m.code : '';
+    },
+    set: function (code) {
+      goalsList.forEach(function (g) { g.main = g.code === code; });
+      PS.syncMe();
+    }
+  });
+  /* после любой правки списка целей: ME.goalsYear (одна цель главная — первая, если main ни у одной нет) */
   PS.syncMe = function () {
-    ME.domains = goalsList.map(function (g) { return g.code; });
-    if (goalsList.length && !goalsList.some(function (g) { return g.code === ME.mainDomain; })) { ME.mainDomain = goalsList[0].code; }
+    if (goalsList.length && !goalsList.some(function (g) { return g.main; })) { goalsList[0].main = true; }
+    ME.goalsYear = goalsList.map(function (g) { return { task: g.code, phrase: g.note || '', main: !!g.main }; });
   };
 
-  /* ---- компания участника co00 читает ME живьём (название, сайт, отрасль, оборот), оборот открыт при уровне «Все участники» ---- */
+  /* ---- компания участника co00 читает ME живьём (название, сайт; поля карточки — из ME.businesses[0]),
+     масштаб открыт при уровне «Все участники» ---- */
   (function liveCompany() {
     var c = FIX.company && FIX.company('co00');
     if (!c) { return; }
-    [['name', 'company'], ['site', 'site'], ['industry', 'industry'], ['revenue', 'revenue']].forEach(function (m) {
+    [['name', 'company'], ['site', 'site']].forEach(function (m) {
       Object.defineProperty(c, m[0], { enumerable: true, configurable: true,
         get: function () { return ME[m[1]] || ''; }, set: function (v) { ME[m[1]] = v; } });
     });
-    Object.defineProperty(c, 'revenueOpen', { enumerable: true, configurable: true,
-      get: function () { return (ME.visibility && ME.visibility.revenue) === 'all'; }, set: function () {} });
+    BIZ_IDS.forEach(function (id) {
+      Object.defineProperty(c, id, { enumerable: true, configurable: true,
+        get: function () { return biz0()[id]; }, set: function (v) { biz0()[id] = v; } });
+    });
+    Object.defineProperty(c, 'scaleOpen', { enumerable: true, configurable: true,
+      get: function () { return (ME.visibility && ME.visibility.scale) === 'all'; }, set: function () {} });
   })();
   /* запись демо-участника в FIX.PEOPLE, если она есть (id 'me', 'p00' или признак isMe): только существующие поля */
   function syncPerson() {
@@ -553,7 +722,7 @@
     for (var i = 0; i < list.length; i++) {
       var p = list[i];
       if (p.id === 'me' || p.id === 'p00' || p.isMe) {
-        ['name', 'company', 'industry', 'site', 'hobby', 'sport', 'usefulness', 'instagram', 'telegram'].forEach(function (k) {
+        ['name', 'company', 'city', 'site', 'hobbies', 'sports', 'expertise', 'seek', 'give', 'givePhrase', 'instagram', 'telegram'].forEach(function (k) {
           if (k in p) { p[k] = ME[k]; }
         });
         return;
@@ -562,12 +731,16 @@
   }
 
   PS.stamp = nowStamp;
-  PS.domain = domainOf;
   PS.fields = function () { return FIX.TAXO.PROFILE_FIELDS; };
   PS.vis = function (id) { return (ME.visibility && ME.visibility[id]) || 'only_me'; };
   PS.setVis = function (id, level) { ME.visibility[id] = level; };
-  /* запись значения поля: PS.val (а значит ME) и согласованные чужие данные (co00 читает ME сам, PEOPLE — по записи демо-участника) */
+  /* запись значения поля: PS.val (а значит ME), карточка бизнеса — в ME.businesses[0], цели — в goalsList→ME.goalsYear */
   PS.set = function (id, v) {
+    if (BIZ_IDS.indexOf(id) >= 0) {
+      biz0()[id] = v;
+      syncPerson();
+      return;
+    }
     if (!Object.prototype.hasOwnProperty.call(val, id)) { defVal(id); }
     ME[id] = v;
     if (id === 'family' || id === 'kids') { PS.declared[id] = true; }
@@ -580,7 +753,13 @@
   PS.log = function (what, from, to) {
     PS.history.unshift({ id: 'gh' + (PS.history.length + 1) + 'x', time: nowStamp(), what: what, from: from, to: to });
   };
-  PS.goalTitle = function (code) { var d = domainOf(code); return d ? d.title : code; };
+  /* название задачи словаря по id; для id большой цели — её название */
+  PS.goalTitle = function (code) {
+    var t = FIX.dict && FIX.dict.get('TASKS', code);
+    if (t) { return t.name; }
+    var g = FIX.dict && FIX.dict.get('GOALS', code);
+    return g ? g.name : code;
+  };
   PS.goalsLine = function () {
     return PS.goals.map(function (g) { return PS.goalTitle(g.code) + (g.code === PS.main ? ' (главная)' : ''); }).join('; ');
   };
@@ -617,18 +796,39 @@
   };
   PS.maritalOk = function () { var m = PS.family.marital; return !!m && (m.state === 'confirmed' || m.state === 'added'); };
   PS.requestLine = function () { return PS.justMeet ? 'Просто знакомиться' : PS.request; };
-  /* значение поля для показа; null — поле не заполнено или не подтверждено */
+  /* значение поля для показа; null — поле не заполнено или не подтверждено.
+     Поля со значениями-id словаря показываются названиями (сфера, масштаб, роль, хобби, «Ищу»/«Могу дать»). */
+  function seekName(id, which) {
+    var p = (FIX.DICT.SEEK || []).filter(function (x) { return x.id === id; })[0];
+    return p ? (which === 'give' ? p.give : p.seek) : id;
+  }
+  function namedList(ids, customs, kind) {
+    return (ids || []).map(function (x) { return FIX.dict.name(kind, x); }).concat(customs || []).join(', ');
+  }
   PS.display = function (id) {
-    var v = PS.val;
+    var v = PS.val, b = biz0();
     switch (id) {
       case 'communities': return v.communities.length ? v.communities.join(', ') : null;
-      case 'request': return PS.requestLine() || null;
-      case 'goals': return PS.goals.length ? PS.goals.map(function (g) { return PS.goalTitle(g.code); }).join('; ') : null;
+      case 'request': case 'taskNow': return PS.requestLine() || null;
+      case 'goals': case 'goalsYear': return PS.goals.length ? PS.goals.map(function (g) { return PS.goalTitle(g.code); }).join('; ') : null;
       case 'family': return PS.maritalOk() ? PS.family.marital.value : null;
       case 'kids':
         if (PS.confirmedKids().length) { return PS.kidsLabel(); }
         if (PS.declared.kids && ME.kids) { return ME.kids; }
         return PS.family.kids.every(function (k) { return k.state !== 'ticket'; }) ? PS.kidsLabel() : null;
+      case 'hobbies': { var h = namedList(v.hobbies, v.hobbiesCustom, 'HOBBIES'); return h || null; }
+      case 'sports': { var s = namedList(v.sports, v.sportsCustom, 'HOBBIES'); return s || null; }
+      case 'expertise': return (v.expertise || []).map(function (x) { return PS.goalTitle(x); }).join(', ') || null;
+      case 'seek': return (v.seek || []).map(function (x) { return seekName(x, 'seek'); }).join(', ') || null;
+      case 'give': return (v.give || []).map(function (x) { return seekName(x, 'give'); }).join(', ') || null;
+      case 'sphere': return b.sphere ? FIX.dict.name('SPHERES', b.sphere) : (v[id] || null);
+      case 'sub': return b.sub ? FIX.dict.name('SPHERES', b.sub) : null;
+      case 'scale': case 'headcount': case 'stage': case 'role': case 'geoNow': case 'geoPlan': case 'model': case 'segment': {
+        var BIZ_KINDS = { scale: 'SCALE', headcount: 'HEADCOUNT', stage: 'STAGES', role: 'ROLES',
+          geoNow: 'GEO_NOW', geoPlan: 'GEO_PLAN', model: 'MODELS', segment: 'SEGMENTS' };
+        var bv = b[id], bvals = Array.isArray(bv) ? bv : (bv ? [bv] : []);
+        return bvals.length ? bvals.map(function (x) { return FIX.dict.name(BIZ_KINDS[id], x); }).join(', ') : null;
+      }
       default: return v[id] || null;
     }
   };
@@ -668,10 +868,10 @@
   PS.consent = function (id) { return !!PS.consents[id]; };
   PS.remindOn = function (it) { var r = PS.rdRemind[it.id]; return r === undefined ? !!it.remind : !!r; };
   PS.roadmapTips = roadmapTips;
-  /* короткая подпись запроса для чужих экранов («ваш запрос: …»): тема задачи, иначе начало текста; пусто при «Просто знакомиться» */
+  /* короткая подпись запроса для чужих экранов («ваш запрос: …»): задача словаря, иначе начало текста; пусто при «Просто знакомиться» */
   PS.requestLabel = function () {
     if (PS.justMeet) { return ''; }
-    if (PS.requestTask) { return PS.requestTask; }
+    if (PS.requestTask) { return PS.goalTitle(PS.requestTask); }
     var t = String(PS.request || '').trim();
     return t.length > 60 ? t.slice(0, 60).replace(/\s+\S*$/, '') + '…' : t;
   };
@@ -690,12 +890,61 @@
     }
     if (w.kind === 'goal') {
       if (w.goal) {
-        var has = PS.goals.some(function (g) { return g.code === w.goal; });
-        return has ? 'ваша цель: ' + PS.goalTitle(w.goal) + det : '';
+        /* w.goal — id большой цели словаря (growth, circle…) или id задачи; причина показывается,
+           пока среди целей года есть задача этой большой цели (или сама задача) */
+        var hit = null;
+        for (var i = 0; i < goalsList.length; i++) {
+          var gc = goalsList[i].code;
+          if (gc === w.goal || (FIX.dict && FIX.dict.goalOf(gc) === w.goal)) { hit = gc; break; }
+        }
+        return hit ? 'ваша цель: ' + PS.goalTitle(w.goal) + det : '';
       }
       return w.text || '';
     }
     return w.text || '';
+  };
+
+  /* ---- готовность профиля (TZ_05 таблица 5.3): минимум для полезного подбора ---- */
+  PS.readiness = function () {
+    var missing = [];
+    function miss(field, label) { missing.push({ field: field, label: label }); }
+    var b = biz0();
+    if (!PS.display('name')) { miss('name', 'Имя'); }
+    if (!(b.name || ME.company)) { miss('company', 'Название компании'); }
+    if (!b.sphere) { miss('sphere', 'Сфера бизнеса'); }
+    if (!b.scale) { miss('scale', 'Масштаб бизнеса'); }
+    if (!b.role) { miss('role', 'Роль в бизнесе'); }
+    if (!goalsList.length) { miss('goalsYear', 'Цель на год'); }
+    /* таблица 5.3 + RW-GOAL-02/03: задача — шаблон или свой текст от 10 знаков;
+       режим «Просто знакомиться» снимает обязательность задачи, но не цели на год */
+    var tn = ME.taskNow;
+    var hasTask = !!(tn && (tn.task || (typeof tn.text === 'string' && tn.text.trim().length >= 10)));
+    if (!PS.justMeet && !hasTask) { miss('taskNow', 'Задача на 30–90 дней или «Просто знакомиться»'); }
+    if (!(ME.seek || []).length) { miss('seek', 'Хотя бы одно значение в «Ищу»'); }
+    if (!(ME.give || []).length) { miss('give', 'Хотя бы одно значение в «Могу дать»'); }
+    if (!(ME.hobbies || []).length) { miss('hobbies', 'Хотя бы одно хобби'); }
+    return { ready: missing.length === 0, missing: missing };
+  };
+
+  /* ---- кодекс v4: действующая версия, повторное принятие, запись принятия ---- */
+  PS.codexVersion = function () {
+    var cx = FIX.CODEX_V4;
+    return (cx && (cx.pending || cx.version)) || '1.0';
+  };
+  /* принятая версия отстаёт от действующей — нужен экран A4C повторно */
+  PS.codexPending = function () {
+    var ca = ME.codeAccepted;
+    return !!ca && ca.version !== PS.codexVersion();
+  };
+  /* принятие: codeAccepted + запись в журнал согласий (L6 показывает);
+     pending-версия после принятия становится действующей (version ← pending) */
+  PS.codexAccept = function () {
+    var cx = FIX.CODEX_V4;
+    if (cx && cx.pending) { cx.version = cx.pending; cx.pending = null; }
+    var v = PS.codexVersion();
+    ME.codeAccepted = { version: v, at: nowStamp() };
+    var ver = 'версия ' + v + (FIX.CODEX_V4 && FIX.CODEX_V4.date ? ' от ' + FIX.CODEX_V4.date : '');
+    PS.consentLog.unshift({ time: nowStamp(), title: 'Кодекс участника', to: 'принят', ver: ver });
   };
 
   Object.assign(FIX, {
@@ -708,7 +957,7 @@
     FAMILY_DB: FAMILY_DB, MY_NOTES: MY_NOTES,
     MY_RESULTS: MY_RESULTS, ROADMAP: ROADMAP, NEXT_FEST: NEXT_FEST,
     ACCESS_UNTIL: ACCESS_UNTIL, RESULTS_NOW: NOW_STAMP, RESULTS_END: END_STAMP,
-    VIDEOS: VIDEOS, TOUR: TOUR, CODEX: CODEX, FAQ: FAQ,
+    VIDEOS: VIDEOS, TOUR: TOUR, CODEX: CODEX, CODEX_V4: CODEX_V4, WHY: WHY, FAQ: FAQ,
     PROFILE_REQ_FIELDS: REQ_FIELDS, PROFILE_OPT_FIELDS: OPT_FIELDS, profileFill: profileFill
   });
   /* контакты после события = «Мои контакты» (F8), живой список; FIX.ROADMAP_TIPS — подсказки «Куда ещё сходить» из профиля */

@@ -71,22 +71,40 @@
     return F.EXH_REQUESTS.some(r => r.who === name && (X.dec[r.id] || r.status) === 'confirmed');
   }
   const FIELDS = () => ((F.TAXO && F.TAXO.PROFILE_FIELDS) || []).filter(f => f.id !== 'name' && f.id !== 'company');
+  /* имена словаря для списочных полей карточки участника */
+  const dictLine = (kind, val, pick) => {
+    const arr = Array.isArray(val) ? val : (val ? [val] : []);
+    const out = arr.map(x => { const e = F.dict && F.dict.get(kind, x); return e ? (pick ? pick(e) : e.name) : x; }).filter(Boolean);
+    return out.length ? out.join(', ') : null;
+  };
+  const BIZ_KIND = { sphere: 'SPHERES', sub: 'SPHERES', scale: 'SCALE', headcount: 'HEADCOUNT', stage: 'STAGES', role: 'ROLES' };
   function levelOf(id, f) {
     if (id === 'me') return F.PS ? F.PS.vis(f.id) : ((F.ME.visibility || {})[f.id] || f.defaultVis);
     const c = F.PPL.company(id);
-    if (f.id === 'revenue') return c && c.revenueOpen ? 'all' : 'only_me';
+    if (f.id === 'scale') return c && c.scaleOpen ? 'all' : 'only_me';
     const e = F.PPL.ext(id);
     return (e.vis && e.vis[f.id]) || f.defaultVis;
   }
   function valueOf(id, f) {
     if (id === 'me') return F.PS ? F.PS.display(f.id) : (F.ME[f.id] || null);
     const c = F.PPL.company(id), e = F.PPL.ext(id);
+    if (BIZ_KIND[f.id]) {
+      const raw = f.id === 'sub' ? (c && c.sub) : (c && c[f.id]);
+      return dictLine(BIZ_KIND[f.id], raw);
+    }
     switch (f.id) {
       case 'site': return c ? c.site : null;
-      case 'industry': return c ? c.industry : null;
-      case 'revenue': return c ? c.revenue : null;
+      case 'geoNow': return dictLine('GEO_NOW', c && c.geoNow);
+      case 'geoPlan': return dictLine('GEO_PLAN', c && c.geoPlan);
+      case 'model': return dictLine('MODELS', c && c.model);
+      case 'segment': return dictLine('SEGMENTS', c && c.segment);
       case 'communities': return (e.communities || []).join(', ') || null;
-      case 'goals': case 'family': case 'kids': return null;
+      case 'hobbies': return dictLine('HOBBIES', (e.hobbies || []).concat(e.hobbiesCustom || []));
+      case 'sports': return dictLine('HOBBIES', (e.sports || []).concat(e.sportsCustom || []));
+      case 'expertise': return dictLine('TASKS', e.expertise);
+      case 'seek': return dictLine('SEEK', e.seek, x => x.seek);
+      case 'give': return dictLine('SEEK', e.give, x => x.give);
+      case 'goalsYear': case 'taskNow': case 'family': case 'kids': return null;
       default: return e[f.id] || null;
     }
   }

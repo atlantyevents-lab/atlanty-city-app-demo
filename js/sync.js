@@ -14,7 +14,7 @@
   var F = window.FIX, D = window.Demo;
   var LS_STATE = 'atl-state-v1';
   var LS_LATER = 'atl-install-later';
-  var SCHEMA = 1;
+  var SCHEMA = 3;   // v4: форма данных сменилась (словари FIX.DICT, данные волны 3: сессии, пути, зоны), сохранения schema 1 и 2 отбрасываются целиком
   var baseRev = 0;
   var dirty = false, saving = false, queuePending = false;
   var evQueue = [];
@@ -73,7 +73,8 @@
       var fix2 = {};
       ['PS', 'ME', 'CONSENTS', 'PATH_ITEMS', 'PATH_ADDED', 'PATH_ALTS', 'PATH_DISMISSED',
        'MY_BOOKINGS', 'INCOMING_REQS', 'OUTGOING_REQS', 'CHATS', 'PENDING_SCANS',
-       'FEED_POSTS', 'FEED_REPORTS', 'FEED_NOTICES', 'MODERATION_QUEUE_FEED', 'FEED_MOD_LOG'
+       'FEED_POSTS', 'FEED_REPORTS', 'FEED_NOTICES', 'MODERATION_QUEUE_FEED', 'FEED_MOD_LOG',
+       'FLAGS', 'PARAMS_OVR', 'TICKET_REQUESTS', 'KB_PUBLISHED', 'KB_UNANSWERED'
       ].forEach(function (k) { if (data.fix[k] !== undefined) fix2[k] = data.fix[k]; });
       p.data = { theme: data.theme, st: st2, fix: fix2 };
       js = JSON.stringify(p);
@@ -188,6 +189,8 @@
       var raw = localStorage.getItem(LS_STATE);
       if (!raw) return;
       var wrap = JSON.parse(raw);
+      /* состояние прошлой схемы данных не сливаем и не применяем — начинаем с чистого (v4, W1-A) */
+      if (wrap && wrap.payload && wrap.payload.schema !== SCHEMA) { localStorage.removeItem(LS_STATE); return; }
       if (wrap && wrap.payload) { applyPayload(wrap.payload); baseRev = wrap.rev || 0; }
     } catch (e) { try { localStorage.removeItem(LS_STATE); } catch (_) {} sendEvent('error', { message: 'restore_error: ' + String(e).slice(0, 200) }); }
   }

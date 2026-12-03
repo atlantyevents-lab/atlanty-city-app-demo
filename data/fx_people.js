@@ -17,42 +17,42 @@
   /* ================= новые люди, компании, продукты (добавление записей) ================= */
 
   var NEW_PEOPLE = [
-    { id: 'p19', name: 'Андрей Крутов', company: 'Опора Девелопмент', role: 'Генеральный директор', industry: 'строительство', tariff: 'Первый класс', goal: 'инвестирую', use: 'Ищет проекты складской и коммерческой недвижимости', free: '3 из 4', edu: 'Строительный университет' },
-    { id: 'p20', name: 'Вера Лукина', company: 'СК «Фундамент Юг»', role: 'Директор по развитию', industry: 'строительство', tariff: 'Бизнес', goal: 'ищу партнёра', use: 'Ищет подрядчиков по инженерным сетям и поставщиков бетона', free: '2 из 4', edu: 'Строительный институт' },
-    { id: 'p21', name: 'Степан Рогов', company: 'Парус Девелопмент', role: 'Основатель', industry: 'строительство', tariff: 'Бизнес', goal: 'продаю', use: 'Продаёт коммерческую недвижимость и подбирает участки', free: '1 из 4', edu: 'РЭУ' },
-    { id: 'p22', name: 'Нина Пестова', company: 'Отделка Про', role: 'Владелица', industry: 'строительство', tariff: 'Оптимум', goal: 'ищу решения', use: 'Ищет поставщиков отделочных материалов', free: '0 из 2', edu: '—' },
-    { id: 'p23', name: 'Тимофей Басов', company: 'Магистраль Групп', role: 'Основатель', industry: 'логистика', tariff: 'Первый класс', goal: 'инвестиции', use: 'Выходит на международные рынки: коридор Китай и Россия', free: '3 из 4', edu: 'МАДИ' },
-    { id: 'p24', name: 'Алла Верещагина', company: 'Донское масло', role: 'Генеральный директор', industry: 'производство', tariff: 'Первый класс', goal: 'продаю', use: 'Продаёт масло за рубеж, ищет логистов', free: '2 из 4', edu: 'Аграрный университет' }
+    { id: 'p19', name: 'Андрей Крутов', company: 'Опора Девелопмент', role: 'Генеральный директор', tariff: 'Первый класс', use: 'Ищет проекты складской и коммерческой недвижимости', free: '3 из 4', edu: 'Строительный университет' },
+    { id: 'p20', name: 'Вера Лукина', company: 'СК «Фундамент Юг»', role: 'Директор по развитию', tariff: 'Бизнес', use: 'Ищет подрядчиков по инженерным сетям и поставщиков бетона', free: '2 из 4', edu: 'Строительный институт' },
+    { id: 'p21', name: 'Степан Рогов', company: 'Парус Девелопмент', role: 'Основатель', tariff: 'Бизнес', use: 'Продаёт коммерческую недвижимость и подбирает участки', free: '1 из 4', edu: 'РЭУ' },
+    { id: 'p22', name: 'Нина Пестова', company: 'Отделка Про', role: 'Владелица', tariff: 'Оптимум', use: 'Ищет поставщиков отделочных материалов', free: '0 из 2', edu: '—' },
+    { id: 'p23', name: 'Тимофей Басов', company: 'Магистраль Групп', role: 'Основатель', tariff: 'Первый класс', use: 'Выходит на международные рынки: коридор Китай и Россия', free: '3 из 4', edu: 'МАДИ' },
+    { id: 'p24', name: 'Алла Верещагина', company: 'Донское масло', role: 'Генеральный директор', tariff: 'Первый класс', use: 'Продаёт масло за рубеж, ищет логистов', free: '2 из 4', edu: 'Аграрный университет' }
   ];
 
   var NEW_COMPANIES = [
-    { id: 'co19', ownerId: 'p19', name: 'Опора Девелопмент', industry: 'Строительство и недвижимость', revenue: 'более 1 млрд', revenueOpen: true, site: 'example-opora.ru',
+    { id: 'co19', ownerId: 'p19', name: 'Опора Девелопмент', sphere: 'sp_stroitelstvo', sub: 'sp_stroitelstvo.kommercheskaya', scale: 's5', scaleOpen: true, site: 'example-opora.ru',
       desc: 'Девелопер складской и коммерческой недвижимости на юге и в центре. Строим под аренду и под продажу.', productIds: ['pr25'] },
-    { id: 'co20', ownerId: 'p20', name: 'СК «Фундамент Юг»', industry: 'Строительство и недвижимость', revenue: '200–500 млн', revenueOpen: false, site: 'example-fundament-yug.ru',
+    { id: 'co20', ownerId: 'p20', name: 'СК «Фундамент Юг»', sphere: 'sp_stroitelstvo', sub: 'sp_stroitelstvo.podryad', scale: 's3', scaleOpen: false, site: 'example-fundament-yug.ru',
       desc: 'Строим склады, цеха и торговые центры на юге: от проекта до сдачи объекта.', productIds: ['pr26'] },
-    { id: 'co21', ownerId: 'p21', name: 'Парус Девелопмент', industry: 'Строительство и недвижимость', revenue: '60–200 млн', revenueOpen: false, site: 'example-parus.ru',
+    { id: 'co21', ownerId: 'p21', name: 'Парус Девелопмент', sphere: 'sp_stroitelstvo', sub: 'sp_stroitelstvo.kommercheskaya', scale: 's2', scaleOpen: false, site: 'example-parus.ru',
       desc: 'Подбираем участки и объекты коммерческой недвижимости под склады, производство и торговлю.', productIds: ['pr27'] },
-    { id: 'co22', ownerId: 'p22', name: 'Отделка Про', industry: 'Строительство и недвижимость', revenue: '0–60 млн', revenueOpen: false, site: 'example-otdelka-pro.ru',
+    { id: 'co22', ownerId: 'p22', name: 'Отделка Про', sphere: 'sp_stroitelstvo', sub: 'sp_stroitelstvo.podryad', scale: 's1', scaleOpen: false, site: 'example-otdelka-pro.ru',
       desc: 'Отделка офисов, магазинов и складских помещений под ключ небольшой бригадой.', productIds: ['pr28'] },
-    { id: 'co23', ownerId: 'p23', name: 'Магистраль Групп', industry: 'Транспорт и логистика', revenue: 'более 1 млрд', revenueOpen: true, site: 'example-magistral.ru',
+    { id: 'co23', ownerId: 'p23', name: 'Магистраль Групп', sphere: 'sp_transport', sub: 'sp_transport.mezhdunarodnaya', scale: 's5', scaleOpen: true, site: 'example-magistral.ru',
       desc: 'Международные и междугородные перевозки: коридор между Китаем и Россией, склады в портах и на границе.', productIds: ['pr29'] },
-    { id: 'co24', ownerId: 'p24', name: 'Донское масло', industry: 'Производство', revenue: 'более 1 млрд', revenueOpen: false, site: 'example-donskoe-maslo.ru',
+    { id: 'co24', ownerId: 'p24', name: 'Донское масло', sphere: 'sp_proizvodstvo', sub: 'sp_proizvodstvo.pishchevaya', scale: 's5', scaleOpen: false, site: 'example-donskoe-maslo.ru',
       desc: 'Маслозавод: подсолнечное и рапсовое масло для розницы, общепита и экспорта.', productIds: ['pr30'] }
   ];
 
   var NEW_PRODUCTS = [
     { id: 'pr25', companyId: 'co19', name: 'Склады и производственные площади в аренду', kind: 'услуга',
-      short: 'Сдаём склады класса А в Подмосковье и на юге, договор на пять лет с индексацией.', site: 'example-opora.ru/arenda', task: 'Масштабирование', contactVia: 'заявка' },
+      short: 'Сдаём склады класса А в Подмосковье и на юге, договор на пять лет с индексацией.', site: 'example-opora.ru/arenda', tasks: ['scale'], contactVia: 'заявка' },
     { id: 'pr26', companyId: 'co20', name: 'Каркасные здания под ключ', kind: 'услуга',
-      short: 'Быстровозводимые склады и цеха из металлического каркаса за четыре–шесть месяцев.', site: 'example-fundament-yug.ru/karkas', task: 'Масштабирование', contactVia: 'заявка' },
+      short: 'Быстровозводимые склады и цеха из металлического каркаса за четыре–шесть месяцев.', site: 'example-fundament-yug.ru/karkas', tasks: ['scale'], contactVia: 'заявка' },
     { id: 'pr27', companyId: 'co21', name: 'Подбор участка под склад или производство', kind: 'услуга',
-      short: 'Находим участок с коммуникациями и подъездом, проверяем ограничения до сделки.', site: 'example-parus.ru/uchastki', task: 'Масштабирование', contactVia: 'заявка' },
+      short: 'Находим участок с коммуникациями и подъездом, проверяем ограничения до сделки.', site: 'example-parus.ru/uchastki', tasks: ['scale'], contactVia: 'заявка' },
     { id: 'pr28', companyId: 'co22', name: 'Отделка офисов и магазинов', kind: 'услуга',
-      short: 'Отделка помещений до 500 квадратных метров за шесть недель, фиксированная смета.', site: 'example-otdelka-pro.ru/otdelka', task: 'Снижение расходов', contactVia: 'заявка' },
+      short: 'Отделка помещений до 500 квадратных метров за шесть недель, фиксированная смета.', site: 'example-otdelka-pro.ru/otdelka', tasks: ['cut_costs'], contactVia: 'заявка' },
     { id: 'pr29', companyId: 'co23', name: 'Перевозки Китай и Россия', kind: 'услуга',
-      short: 'Сборные и прямые отправки из Китая с таможенным оформлением и доставкой до склада.', site: 'example-magistral.ru/kitay', task: 'Масштабирование', contactVia: 'заявка' },
+      short: 'Сборные и прямые отправки из Китая с таможенным оформлением и доставкой до склада.', site: 'example-magistral.ru/kitay', tasks: ['scale', 'new_markets'], contactVia: 'заявка' },
     { id: 'pr30', companyId: 'co24', name: 'Подсолнечное масло, экспортные партии', kind: 'продукт',
-      short: 'Нерафинированное и рафинированное масло от 20 тонн, сертификаты для экспорта.', site: 'example-donskoe-maslo.ru/eksport', task: 'Рост продаж', contactVia: 'заявка' }
+      short: 'Нерафинированное и рафинированное масло от 20 тонн, сертификаты для экспорта.', site: 'example-donskoe-maslo.ru/eksport', tasks: ['sales', 'new_markets'], contactVia: 'заявка' }
   ];
 
   NEW_PEOPLE.forEach(function (p) { FIX.PEOPLE.push(p); });
@@ -62,12 +62,12 @@
   /* ================= расширение профилей (D-45, D-47) =================
      vis: уровень видимости по полю. all — «Все участники»; meeting — «Те, с кем у меня встреча»;
      partners — «Экспоненты и спикеры по согласию»; only_me — «Только вы».
-     По умолчанию (design/04, часть 5.3): хобби, спорт, польза, сообщества, сайт, отрасль — all;
-     запрос, Instagram, Telegram — meeting; оборот, цели, семья, дети — only_me.
+     По умолчанию (TZ_05, 6.6): хобби, спорт, «Могу дать», сообщества, сайт, сфера — all;
+     запрос, Instagram, Telegram — meeting; масштаб, цели, семья, дети — only_me.
      why — причина показа (design/05, раздел 6): строка из структурированных данных, без оценок;
      avail — окна, в которые человек готов встретиться сегодня (число равно N из «N из M» в поле free). */
-  var VIS0 = { hobby: 'all', sport: 'all', usefulness: 'all', communities: 'all', request: 'meeting', instagram: 'meeting', telegram: 'meeting',
-    goals: 'only_me', family: 'only_me', kids: 'only_me' };
+  var VIS0 = { hobbies: 'all', sports: 'all', givePhrase: 'all', communities: 'all', request: 'meeting', instagram: 'meeting', telegram: 'meeting',
+    seek: 'only_me', family: 'only_me', kids: 'only_me' };
 
   function ext(o) {
     var vis = Object.assign({}, VIS0, o.vis || {});
@@ -75,117 +75,117 @@
   }
 
   var EXT = {
-    p01: ext({ hobby: 'Рыбалка и походы на выходных', sport: 'Теннис',
-      usefulness: 'Опыт вывода продуктов на международные рынки и работы с федеральными сетями',
+    p01: ext({ seek: ['partners'], give: ['market', 'intro'], expertise: ['new_markets', 'sales'], businesses: [{ sphere: 'sp_proizvodstvo', sub: 'sp_proizvodstvo.pishchevaya', scale: 's4', scaleCheck: true }], hobbies: ['pokhody'], hobbiesCustom: ['Рыбалка'], sports: [], sportsCustom: ['Теннис'],
+      givePhrase: 'Опыт вывода продуктов на международные рынки и работы с федеральными сетями',
       request: 'Ищем партнёров по дистрибуции и логистике на юге', communities: ['Клуб «Атланты»'],
       instagram: '@asokolova.demo', telegram: '@asokolova_demo',
-      why: { kind: 'request', text: 'ваш запрос: Масштабирование, ищет партнёров по логистике' }, avail: ['12:30', '15:30'] }),
-    p02: ext({ hobby: 'Коллекционирует винил, ходит на джазовые вечера', sport: 'Плавание',
-      usefulness: 'Знаю, как проходят закупки в розничных сетях и что нужно поставщику для первой партии',
+      why: { kind: 'request', text: 'ваш запрос: Масштабировать бизнес, ищет партнёров по логистике' }, avail: ['12:30', '15:30']  }),
+    p02: ext({ seek: ['suppliers', 'suppliers'], give: ['suppliers', 'clients'], expertise: ['cut_costs', 'partners'], businesses: [{ sphere: 'sp_torgovlya', sub: 'sp_torgovlya.roznitsa', scale: 's5', scaleCheck: true }], hobbies: ['muzyka'], hobbiesCustom: ['Коллекционирует винил'], sports: [], sportsCustom: ['Плавание'],
+      givePhrase: 'Знаю, как проходят закупки в розничных сетях и что нужно поставщику для первой партии',
       request: 'Ищу поставщиков упаковки и логистики для региональных магазинов',
       instagram: '@davramov.demo', telegram: '@davramov_demo',
-      why: { kind: 'goal', goal: 'G6', detail: 'приглашённый покупатель', text: 'ваша цель: Окружение; приглашённый покупатель' },
-      avail: ['11:30', '12:00', '12:30', '13:30', '15:00', '15:30', '16:30', '17:00'] }),
-    p03: ext({ hobby: 'Керамика и настольные игры', sport: 'Йога',
-      usefulness: 'Делаем сайты и кабинеты для B2B и умеем объяснять разработку языком собственника',
+      why: { kind: 'goal', goal: 'circle', detail: 'приглашённый покупатель', text: 'ваша цель: Окружение; приглашённый покупатель' },
+      avail: ['11:30', '12:00', '12:30', '13:30', '15:00', '15:30', '16:30', '17:00']  }),
+    p03: ext({ seek: ['tech', 'clients'], give: ['tech', 'mentor'], expertise: ['ai', 'manage'], businesses: [{ sphere: 'sp_it', sub: 'sp_it.razrabotka', scale: 's1', scaleCheck: true }], hobbies: ['igry_nastolnye'], hobbiesCustom: ['Керамика'], sports: [], sportsCustom: ['Йога'],
+      givePhrase: 'Делаем сайты и кабинеты для B2B и умеем объяснять разработку языком собственника',
       request: 'Хочу автоматизировать клиентский сервис в логистике и торговле', communities: ['Клуб «Атланты»'],
       instagram: '@kedr.studio.demo', telegram: '@mkrylova_demo',
-      why: { kind: 'overlap', text: 'общее: встреча 26.02, вы обсуждали клиентский кабинет' }, avail: ['15:00'] }),
-    p04: ext({ hobby: 'Шахматы', sport: 'Бег',
-      usefulness: 'Разбираю воронку продаж: где теряются заявки и что исправить за квартал',
-      request: 'Ищу экспертов по продажам для клиентов', vis: { sport: 'only_me' },
+      why: { kind: 'overlap', text: 'общее: встреча 26.02, вы обсуждали клиентский кабинет' }, avail: ['15:00']  }),
+    p04: ext({ seek: ['peers', 'clients'], give: ['mentor', 'peers'], expertise: ['sales', 'manage'], businesses: [{ sphere: 'sp_uslugi_b2b', sub: 'sp_uslugi_b2b.konsalting', scale: 's1', scaleCheck: true }], hobbies: [], hobbiesCustom: ['Шахматы'], sports: [], sportsCustom: ['Бег'],
+      givePhrase: 'Разбираю воронку продаж: где теряются заявки и что исправить за квартал',
+      request: 'Ищу экспертов по продажам для клиентов', vis: {  sports: 'only_me'  },
       instagram: '@pgusev.demo', telegram: '@pgusev_demo',
-      why: { kind: 'request', text: 'ваш запрос: Масштабирование, аудит отдела продаж' }, avail: [] }),
-    p05: ext({ hobby: 'Огород и консервирование', sport: 'Горные лыжи',
-      usefulness: 'Опыт выхода на экспорт плодоовощной продукции в страны ЕАЭС и работы с переработчиками',
+      why: { kind: 'request', text: 'ваш запрос: Масштабировать бизнес, аудит отдела продаж' }, avail: []  }),
+    p05: ext({ seek: ['capital', 'partners'], give: ['market', 'peers'], expertise: ['raise_money', 'new_markets'], businesses: [{ sphere: 'sp_agro', sub: 'sp_agro.pererabotka', scale: 's3', scaleCheck: true }], hobbies: [], hobbiesCustom: ['Огород', 'Консервирование'], sports: ['gornye_lyzhi'],
+      givePhrase: 'Опыт выхода на экспорт плодоовощной продукции в страны ЕАЭС и работы с переработчиками',
       request: 'Ищу партнёра для расширения переработки', communities: ['Клуб «Атланты»'],
       instagram: '@omartynova.demo', telegram: '@omartynova_demo',
-      why: { kind: 'goal', goal: 'G2', text: 'ваша цель: Вырасти и масштабировать бизнес' }, avail: ['12:30', '15:30', '17:00'] }),
-    p06: ext({ hobby: 'Парусный спорт', sport: 'Горные лыжи', vis: { hobby: 'partners' },
-      usefulness: 'Организую корпоративные медицинские программы для компаний с филиалами',
+      why: { kind: 'goal', goal: 'growth', text: 'ваша цель: Рост и рынки' }, avail: ['12:30', '15:30', '17:00']  }),
+    p06: ext({ seek: ['partners', 'tech'], give: ['partners', 'clients'], expertise: ['partners', 'manage'], businesses: [{ sphere: 'sp_zdravoohranenie', sub: 'sp_zdravoohranenie.kliniki', scale: 's2', scaleCheck: true }], hobbies: [], hobbiesCustom: ['Парусный спорт'], sports: ['gornye_lyzhi'], vis: {  hobbies: 'partners'  },
+      givePhrase: 'Организую корпоративные медицинские программы для компаний с филиалами',
       request: 'Ищу партнёров среди клиник и страховых', instagram: '@slapin.demo', telegram: '@slapin_demo',
-      why: { kind: 'overlap', text: 'общее: горные лыжи' }, avail: ['11:30', '13:30', '15:00', '16:30'] }),
-    p07: ext({ hobby: 'Путешествия на машине с детьми', sport: 'Плавание',
-      usefulness: 'Умею выстраивать единую запись и учёт в сети филиалов',
+      why: { kind: 'overlap', text: 'общее: горные лыжи' }, avail: ['11:30', '13:30', '15:00', '16:30']  }),
+    p07: ext({ seek: ['tech', 'tech'], give: ['tech', 'mentor'], expertise: ['ai', 'manage'], businesses: [{ sphere: 'sp_obrazovanie', sub: 'sp_obrazovanie.shkoly', scale: 's2', scaleCheck: true }], hobbies: [], hobbiesCustom: ['Путешествия на машине с детьми'], sports: [], sportsCustom: ['Плавание'],
+      givePhrase: 'Умею выстраивать единую запись и учёт в сети филиалов',
       request: 'Ищу CRM и систему записи для двенадцати филиалов', instagram: '@vzaytseva.demo', telegram: '@vzaytseva_demo',
-      why: { kind: 'overlap', text: 'общее: путешествия на машине' }, avail: [] }),
-    p08: ext({ hobby: 'Рыбалка', sport: 'Хоккей',
-      usefulness: 'Поставляю складское оборудование и подскажу, как расставить стеллажи под ваш товар',
+      why: { kind: 'overlap', text: 'общее: путешествия на машине' }, avail: []  }),
+    p08: ext({ seek: ['clients'], give: ['market', 'intro'], expertise: ['sales', 'new_markets'], businesses: [{ sphere: 'sp_proizvodstvo', sub: 'sp_proizvodstvo.mashinostroenie', scale: 's3', scaleCheck: true }], hobbies: [], hobbiesCustom: ['Рыбалка'], sports: [], sportsCustom: ['Хоккей'],
+      givePhrase: 'Поставляю складское оборудование и подскажу, как расставить стеллажи под ваш товар',
       request: 'Ищу дилеров в регионах', instagram: '@isavelyev.demo', telegram: '@isavelyev_demo',
-      why: { kind: 'request', text: 'ваш запрос: Масштабирование, стеллажи для новых складов' }, avail: ['12:00', '15:00'] }),
-    p09: ext({ hobby: 'Садовый дизайн', sport: 'Пилатес', vis: { hobby: 'only_me' },
-      usefulness: 'Подбираю руководителей среднего звена и оцениваю команды',
+      why: { kind: 'request', text: 'ваш запрос: Масштабировать бизнес, стеллажи для новых складов' }, avail: ['12:00', '15:00']  }),
+    p09: ext({ seek: ['peers', 'team'], give: ['team', 'mentor'], expertise: ['hire_team', 'manage'], businesses: [{ sphere: 'sp_uslugi_b2b', sub: 'sp_uslugi_b2b.podbor', scale: 's1', scaleCheck: true }], hobbies: [], hobbiesCustom: ['Садовый дизайн'], sports: [], sportsCustom: ['Пилатес'], vis: {  hobbies: 'only_me'  },
+      givePhrase: 'Подбираю руководителей среднего звена и оцениваю команды',
       request: 'Ищу компании, которым нужен подбор руководителей', instagram: '@nburova.demo', telegram: '@nburova_demo',
-      why: { kind: 'goal', goal: 'G6', text: 'ваша цель: Окружение: партнёры, клиенты, связи' }, avail: ['11:30', '13:30', '16:30'] }),
-    p10: ext({ hobby: 'Квадрокоптеры и фотография', sport: 'Бег по утрам',
-      usefulness: 'Делаю карты состояния полей и помогаю тратить меньше удобрений',
+      why: { kind: 'goal', goal: 'circle', text: 'ваша цель: Окружение' }, avail: ['11:30', '13:30', '16:30']  }),
+    p10: ext({ seek: ['capital'], give: ['capital', 'tech'], expertise: ['raise_money', 'ai'], businesses: [{ sphere: 'sp_agro', sub: 'sp_agro.agrotekh', scale: 's1', scaleCheck: true }], hobbies: ['foto'], hobbiesCustom: ['Квадрокоптеры'], sports: [], sportsCustom: ['Бег по утрам'],
+      givePhrase: 'Делаю карты состояния полей и помогаю тратить меньше удобрений',
       request: 'Смотрю агротех-проекты для инвестиций', instagram: '@achayka.demo', telegram: '@achayka_demo',
-      why: { kind: 'overlap', text: 'общее: бег по утрам' }, avail: ['16:30'] }),
-    p11: ext({ hobby: 'Рукоделие и настольные игры', sport: 'Скандинавская ходьба',
-      usefulness: 'Расскажу, как устроена мелкая розница и что болит у магазина',
+      why: { kind: 'overlap', text: 'общее: бег по утрам' }, avail: ['16:30']  }),
+    p11: ext({ seek: ['tech', 'suppliers'], give: ['tech', 'peers'], expertise: ['ai', 'cut_costs'], businesses: [{ sphere: 'sp_torgovlya', sub: 'sp_torgovlya.roznitsa', scale: 's1', scaleCheck: true }], hobbies: ['igry_nastolnye'], hobbiesCustom: ['Рукоделие'], sports: [], sportsCustom: ['Скандинавская ходьба'],
+      givePhrase: 'Расскажу, как устроена мелкая розница и что болит у магазина',
       request: 'Ищу учёт для магазина и склада', instagram: '@eshtern.demo', telegram: '@eshtern_demo',
-      why: { kind: 'overlap', text: 'общее: настольные игры' }, avail: [] }),
-    p12: ext({ hobby: 'Горные походы', sport: 'Горные лыжи',
-      usefulness: 'Строим склады под ключ и знаем, из чего складывается срок и стоимость',
+      why: { kind: 'overlap', text: 'общее: настольные игры' }, avail: []  }),
+    p12: ext({ seek: ['partners', 'suppliers'], give: ['partners', 'market'], expertise: ['partners', 'scale'], businesses: [{ sphere: 'sp_stroitelstvo', sub: 'sp_stroitelstvo.podryad', scale: 's4', scaleCheck: true }], hobbies: ['pokhody'], sports: ['gornye_lyzhi'],
+      givePhrase: 'Строим склады под ключ и знаем, из чего складывается срок и стоимость',
       request: 'Ищу субподрядчиков по инженерным сетям и перевозчиков стройматериалов', communities: ['Клуб «Атланты»'],
       instagram: '@morlov.demo', telegram: '@morlov_demo',
-      why: { kind: 'request', text: 'ваш запрос: Масштабирование, строит склады под ключ' }, avail: ['11:30', '12:30', '15:30', '17:00'] }),
-    p13: ext({ hobby: 'Кофе и выпечка', sport: 'Йога', vis: { telegram: 'all' },
-      usefulness: 'Знаю, как открыть кофейню и посчитать роялти по франшизе',
+      why: { kind: 'request', text: 'ваш запрос: Масштабировать бизнес, строит склады под ключ' }, avail: ['11:30', '12:30', '15:30', '17:00']  }),
+    p13: ext({ seek: ['peers', 'suppliers'], give: ['partners', 'market'], expertise: ['launch', 'sales'], businesses: [{ sphere: 'sp_horeca', sub: 'sp_horeca.restoraany', scale: 's1', scaleCheck: true }], hobbies: ['kulinarija'], hobbiesCustom: ['Кофе'], sports: [], sportsCustom: ['Йога'], vis: {  telegram: 'all'  },
+      givePhrase: 'Знаю, как открыть кофейню и посчитать роялти по франшизе',
       request: 'Думаю о франшизе и ищу поставщиков', instagram: '@yfadeeva.demo', telegram: '@yfadeeva_demo',
-      why: { kind: 'overlap', text: 'общее: вы идёте на встречу участников 27.02 в 18:15' }, avail: ['12:30'] }),
-    p14: ext({ hobby: 'Автопутешествия по югу', sport: 'Футбол', vis: { instagram: 'only_me' },
-      usefulness: 'Перевожу грузы по югу России и сдаю в аренду складскую технику',
+      why: { kind: 'overlap', text: 'общее: вы идёте на встречу участников 27.02 в 18:15' }, avail: ['12:30']  }),
+    p14: ext({ seek: ['capital', 'capital'], give: ['capital', 'deal'], expertise: ['raise_money', 'scale'], businesses: [{ sphere: 'sp_transport', sub: 'sp_transport.gruzoperevozki', scale: 's2', scaleCheck: true }], hobbies: ['puteshestviya'], sports: [], sportsCustom: ['Футбол'], vis: {  instagram: 'only_me'  },
+      givePhrase: 'Перевожу грузы по югу России и сдаю в аренду складскую технику',
       request: 'Ищу инвестора в автопарк', instagram: '@dvoronov.demo', telegram: '@dvoronov_demo',
-      why: { kind: 'request', text: 'ваш запрос: Масштабирование, перевозки по югу' }, avail: ['13:30', '16:30'] }),
-    p15: ext({ hobby: 'Театр и стендап', sport: 'Бег по утрам',
-      usefulness: 'Помогаю рассказать о компании так, чтобы её запомнили',
+      why: { kind: 'request', text: 'ваш запрос: Масштабировать бизнес, перевозки по югу' }, avail: ['13:30', '16:30']  }),
+    p15: ext({ seek: ['partners', 'clients'], give: ['clients', 'intro'], expertise: ['sales', 'partners'], businesses: [{ sphere: 'sp_uslugi_b2b', sub: 'sp_uslugi_b2b.agentstva', scale: 's1', scaleCheck: true }], hobbies: ['kino_teatr'], hobbiesCustom: ['Театр'], sports: [], sportsCustom: ['Бег по утрам'],
+      givePhrase: 'Помогаю рассказать о компании так, чтобы её запомнили',
       request: 'Ищу клиентов среди участников фестиваля', instagram: '@klobova.demo', telegram: '@klobova_demo',
-      why: { kind: 'overlap', text: 'общее: бег по утрам, оба идёте на пробежку 28.02' }, avail: ['12:00', '15:00', '17:00'] }),
-    p16: ext({ hobby: 'Горные лыжи и сноуборд', sport: 'Бег и горные лыжи',
-      usefulness: 'Организую корпоративный спорт для команд',
+      why: { kind: 'overlap', text: 'общее: бег по утрам, оба идёте на пробежку 28.02' }, avail: ['12:00', '15:00', '17:00']  }),
+    p16: ext({ seek: ['tech', 'tech'], give: ['leisure_company', 'peers'], expertise: ['ai', 'launch'], businesses: [{ sphere: 'sp_razvlecheniya', sub: 'sp_razvlecheniya.sport_fitnes', scale: 's2', scaleCheck: true }], hobbies: ['gornye_lyzhi'], sports: ['gornye_lyzhi'], sportsCustom: ['Бег'],
+      givePhrase: 'Организую корпоративный спорт для команд',
       request: 'Ищу мобильное приложение для клуба', instagram: '@rgladkov.demo', telegram: '@rgladkov_demo',
-      why: { kind: 'overlap', text: 'общее: бег и горные лыжи' }, avail: [] }),
-    p17: ext({ hobby: 'Настольные игры и иллюстрация', sport: 'Плавание',
-      usefulness: 'Делаю фирменный стиль и упаковку, которые видно на полке',
+      why: { kind: 'overlap', text: 'общее: бег и горные лыжи' }, avail: []  }),
+    p17: ext({ seek: ['peers', 'clients'], give: ['clients', 'intro'], expertise: ['sales', 'partners'], businesses: [{ sphere: 'sp_uslugi_b2b', sub: 'sp_uslugi_b2b.agentstva', scale: 's1', scaleCheck: true }], hobbies: ['igry_nastolnye', 'iskusstvo'], sports: [], sportsCustom: ['Плавание'],
+      givePhrase: 'Делаю фирменный стиль и упаковку, которые видно на полке',
       request: 'Ищу клиентов и коллаборации', instagram: '@smiller.demo', telegram: '@smiller_demo',
-      why: { kind: 'overlap', text: 'общее: настольные игры' }, avail: ['13:30', '16:30'] }),
-    p18: ext({ hobby: 'Путешествия на машине', sport: 'Хоккей',
-      usefulness: 'Подберу упаковку из переработанного картона под ваш товар и экспорт',
+      why: { kind: 'overlap', text: 'общее: настольные игры' }, avail: ['13:30', '16:30']  }),
+    p18: ext({ seek: ['clients', 'clients'], give: ['market', 'suppliers'], expertise: ['new_markets', 'sales'], businesses: [{ sphere: 'sp_proizvodstvo', sub: 'sp_proizvodstvo.himiy', scale: 's3', scaleCheck: true }], hobbies: [], hobbiesCustom: ['Путешествия на машине'], sports: [], sportsCustom: ['Хоккей'],
+      givePhrase: 'Подберу упаковку из переработанного картона под ваш товар и экспорт',
       request: 'Ищу производителей, которым нужна упаковка', instagram: '@gtarasov.demo', telegram: '@gtarasov_demo',
-      why: { kind: 'request', text: 'ваш запрос: Масштабирование, упаковка для регионов' }, avail: ['15:30'] }),
-    p19: ext({ hobby: 'Яхтинг', sport: 'Гольф',
-      usefulness: 'Знаю, как выбрать площадку под склад и договориться с банком о проектном финансировании',
+      why: { kind: 'request', text: 'ваш запрос: Масштабировать бизнес, упаковка для регионов' }, avail: ['15:30']  }),
+    p19: ext({ seek: ['capital'], give: ['deal', 'market'], expertise: ['raise_money', 'exit_deal'], businesses: [{ sphere: 'sp_stroitelstvo', sub: 'sp_stroitelstvo.kommercheskaya', scale: 's5', scaleCheck: true }], hobbies: [], hobbiesCustom: ['Яхтинг'], sports: [], sportsCustom: ['Гольф'],
+      givePhrase: 'Знаю, как выбрать площадку под склад и договориться с банком о проектном финансировании',
       request: 'Ищу проекты складской и коммерческой недвижимости', communities: ['Клуб «Атланты»'],
       instagram: '@akrutov.demo', telegram: '@akrutov_demo',
-      why: { kind: 'request', text: 'ваш запрос: Масштабирование, сдаёт склады на юге' }, avail: ['11:30', '13:30', '16:30'] }),
-    p20: ext({ hobby: 'Садоводство', sport: 'Велосипед',
-      usefulness: 'Подскажу, как заложить в смету запас и не сорвать срок',
+      why: { kind: 'request', text: 'ваш запрос: Масштабировать бизнес, сдаёт склады на юге' }, avail: ['11:30', '13:30', '16:30']  }),
+    p20: ext({ seek: ['partners'], give: ['partners', 'suppliers'], expertise: ['partners', 'scale'], businesses: [{ sphere: 'sp_stroitelstvo', sub: 'sp_stroitelstvo.podryad', scale: 's3', scaleCheck: true }], hobbies: [], hobbiesCustom: ['Садоводство'], sports: [], sportsCustom: ['Велосипед'],
+      givePhrase: 'Подскажу, как заложить в смету запас и не сорвать срок',
       request: 'Ищу подрядчиков по инженерным сетям', instagram: '@vlukina.demo', telegram: '@vlukina_demo',
-      why: { kind: 'request', text: 'ваш запрос: Масштабирование, каркасные склады под ключ' }, avail: ['12:00', '15:30'] }),
-    p21: ext({ hobby: 'Картинг', sport: 'Тренажёрный зал',
-      usefulness: 'Помогаю проверить участок: коммуникации, подъезд и ограничения',
+      why: { kind: 'request', text: 'ваш запрос: Масштабировать бизнес, каркасные склады под ключ' }, avail: ['12:00', '15:30']  }),
+    p21: ext({ seek: ['clients'], give: ['deal', 'market'], expertise: ['exit_deal', 'sales'], businesses: [{ sphere: 'sp_stroitelstvo', sub: 'sp_stroitelstvo.kommercheskaya', scale: 's2', scaleCheck: true }], hobbies: [], hobbiesCustom: ['Картинг'], sports: [], sportsCustom: ['Тренажёрный зал'],
+      givePhrase: 'Помогаю проверить участок: коммуникации, подъезд и ограничения',
       request: 'Ищу покупателей коммерческой недвижимости', instagram: '@srogov.demo', telegram: '@srogov_demo',
-      why: { kind: 'request', text: 'ваш запрос: Масштабирование, подбирает участки под склады' }, avail: ['17:00'] }),
-    p22: ext({ hobby: 'Пэчворк', sport: 'Скандинавская ходьба',
-      usefulness: 'Расскажу, как принять работу у подрядчика и что проверить до акта',
+      why: { kind: 'request', text: 'ваш запрос: Масштабировать бизнес, подбирает участки под склады' }, avail: ['17:00']  }),
+    p22: ext({ seek: ['tech'], give: ['suppliers', 'peers'], expertise: ['cut_costs', 'partners'], businesses: [{ sphere: 'sp_stroitelstvo', sub: 'sp_stroitelstvo.podryad', scale: 's1', scaleCheck: true }], hobbies: [], hobbiesCustom: ['Пэчворк'], sports: [], sportsCustom: ['Скандинавская ходьба'],
+      givePhrase: 'Расскажу, как принять работу у подрядчика и что проверить до акта',
       request: 'Ищу поставщиков отделочных материалов', instagram: '@npestova.demo', telegram: '@npestova_demo',
-      why: { kind: 'goal', goal: 'G6', text: 'ваша цель: Окружение: партнёры, клиенты, связи' }, avail: [] }),
-    p23: ext({ hobby: 'Хождение под парусом', sport: 'Бег',
-      usefulness: 'Опыт выхода на международные рынки и таможенного оформления небольших грузов',
+      why: { kind: 'goal', goal: 'circle', text: 'ваша цель: Окружение' }, avail: []  }),
+    p23: ext({ seek: ['capital'], give: ['market', 'intro'], expertise: ['new_markets', 'raise_money'], businesses: [{ sphere: 'sp_transport', sub: 'sp_transport.mezhdunarodnaya', scale: 's5', scaleCheck: true }], hobbies: ['yahhty'], sports: [], sportsCustom: ['Бег'],
+      givePhrase: 'Опыт выхода на международные рынки и таможенного оформления небольших грузов',
       request: 'Ищу инвестора в склады на границе', communities: ['Клуб «Атланты»'],
       instagram: '@tbasov.demo', telegram: '@tbasov_demo',
-      why: { kind: 'request', text: 'ваш запрос: Масштабирование, международные перевозки' }, avail: ['12:00', '13:30', '17:00'] }),
-    p24: ext({ hobby: 'Конный спорт', sport: 'Верховая езда',
-      usefulness: 'Опыт экспорта продуктов питания в Казахстан и Китай и работы с сертификацией',
+      why: { kind: 'request', text: 'ваш запрос: Масштабировать бизнес, международные перевозки' }, avail: ['12:00', '13:30', '17:00']  }),
+    p24: ext({ seek: ['clients'], give: ['market', 'suppliers'], expertise: ['new_markets', 'sales'], businesses: [{ sphere: 'sp_proizvodstvo', sub: 'sp_proizvodstvo.pishchevaya', scale: 's5', scaleCheck: true }], hobbies: [], hobbiesCustom: ['Конный спорт'], sports: [], sportsCustom: ['Верховая езда'],
+      givePhrase: 'Опыт экспорта продуктов питания в Казахстан и Китай и работы с сертификацией',
       request: 'Ищу логистов для экспортных партий', instagram: '@averesh.demo', telegram: '@averesh_demo',
-      why: { kind: 'goal', goal: 'G6', text: 'ваша цель: Окружение: партнёры, клиенты, связи' }, avail: ['11:30', '15:00'] })
+      why: { kind: 'goal', goal: 'circle', text: 'ваша цель: Окружение' }, avail: ['11:30', '15:00']  })
   };
 
   /* Цели (D-45, D-47): по умолчанию «Только вы». Эти люди сами открыли цель всем участникам, только у них
      цель видна в карточке, в фильтре «Цель» на F1 и в подборке по запросу; у остальных цель не показывается нигде. */
   var GOALS_OPEN = ['p01', 'p02', 'p05', 'p06', 'p08', 'p10', 'p12', 'p14', 'p19', 'p20', 'p23', 'p24'];
-  GOALS_OPEN.forEach(function (id) { EXT[id].vis.goals = 'all'; });
+  GOALS_OPEN.forEach(function (id) { EXT[id].vis.seek = 'all'; });
 
   /* Окна на завтра (28.02): ближайшие свободные окна, когда все сегодняшние пересекаются с «Мой путь». Те, у кого нет окон
      сегодня (p04, p07, p11, p16, p22), не принимают встречи и завтра. Данные демонстрационные. */
@@ -198,6 +198,21 @@
     p21: ['13:30', '16:30'], p23: ['12:30', '14:30', '16:00'], p24: ['12:00', '13:30', '16:30']
   };
   Object.keys(EXT).forEach(function (id) { EXT[id].avail2 = AVAIL2[id] || []; });
+
+  /* Карточки бизнеса людей — та же форма, что у ME.businesses (6.5): id, name (название
+     компании человека), site (её домен), main у первой; множественные поля — массивы id словаря.
+     Поля stage/role/headcount/geoNow/geoPlan/model/segment у карточек людей не заданы — допускают отсутствие. */
+  Object.keys(EXT).forEach(function (pid) {
+    var c = FIX.companyOfPerson(pid);
+    (EXT[pid].businesses || []).forEach(function (b, i) {
+      b.id = 'b' + (i + 1);
+      if (c) { b.name = c.name; b.site = c.site; }
+      b.main = i === 0;
+      ['geoNow', 'geoPlan', 'model', 'segment'].forEach(function (k) {
+        if (b[k] != null && !Array.isArray(b[k])) { b[k] = [b[k]]; }
+      });
+    });
+  });
 
   /* Состоявшиеся встречи с владельцем демо: по ним открывается уровень «Те, с кем у меня встреча» (FR-PROF-08).
      Здесь только исходные (до начала сеанса); дальше уровень открывают подтверждённые встречи (G4, G5) и принятые заявки (F4):
@@ -452,7 +467,7 @@
   /* может ли владелец демо (участник, не экспонент и не спикер) видеть поле человека, и почему */
   function fieldAccess(pid, fieldId) {
     var e = extOf(pid), lvl = e.vis[fieldId] || 'all';
-    if (fieldId === 'revenue') { var c = companyOf(pid); lvl = c && c.revenueOpen ? 'all' : 'only_me'; }
+    if (fieldId === 'scale') { var c = companyOf(pid); lvl = c && c.scaleOpen ? 'all' : 'only_me'; }
     if (lvl === 'all') { return { level: lvl, visible: true, because: 'поле открыто для всех участников' }; }
     if (lvl === 'meeting') {
       var mt = met(pid);
@@ -462,10 +477,12 @@
     if (lvl === 'partners') { return { level: lvl, visible: false, because: 'доступно экспонентам и спикерам по согласию' }; }
     return { level: lvl, visible: false, because: 'видно только владельцу' };
   }
-  /* цель человека показывается только если он сам открыл её (по D-47); иначе null */
+  /* «Ищу» человека показывается только если он сам открыл поле (по D-47); возвращает название первой пары */
   function goalOf(pid) {
-    var p = person(pid);
-    return p && p.goal && fieldAccess(pid, 'goals').visible ? p.goal : null;
+    var e = extOf(pid), s = (e.seek || [])[0];
+    if (!s || !fieldAccess(pid, 'seek').visible) { return null; }
+    var pair = (FIX.DICT.SEEK || []).filter(function (x) { return x.id === s; })[0];
+    return pair ? pair.seek : s;
   }
 
   /* у человека вообще есть окна для встреч на ближайшие дни (иначе встреча невозможна, экран G11) */
@@ -518,15 +535,16 @@
     parts.push({ kind: 'role', text: p.role });
     if (c) {
       parts.push({ kind: 'company', text: c.name });
-      parts.push({ kind: 'industry', text: c.industry });
+      parts.push({ kind: 'industry', text: c.sphere ? FIX.dict.name('SPHERES', c.sphere) : '' });
+      if (c.sub) { parts.push({ kind: 'industry', text: FIX.dict.name('SPHERES', c.sub) }); }
       parts.push({ kind: 'companyDesc', text: c.desc });
     }
     productsOf(p.id).forEach(function (pr) {
       parts.push({ kind: pr.kind === 'услуга' ? 'service' : 'product', text: pr.name, extra: pr.short });
     });
-    if (fieldAccess(p.id, 'hobby').visible) { parts.push({ kind: 'hobby', text: e.hobby }); }
-    if (fieldAccess(p.id, 'sport').visible) { parts.push({ kind: 'sport', text: e.sport }); }
-    if (fieldAccess(p.id, 'usefulness').visible) { parts.push({ kind: 'usefulness', text: e.usefulness }); }
+    if (fieldAccess(p.id, 'hobbies').visible) { parts.push({ kind: 'hobby', text: (e.hobbies || []).map(function (h) { return FIX.dict.name('HOBBIES', h); }).concat(e.hobbiesCustom || []).join(', ') }); }
+    if (fieldAccess(p.id, 'sports').visible) { parts.push({ kind: 'sport', text: (e.sports || []).map(function (h) { return FIX.dict.name('HOBBIES', h); }).concat(e.sportsCustom || []).join(', ') }); }
+    if (fieldAccess(p.id, 'givePhrase').visible) { parts.push({ kind: 'usefulness', text: e.givePhrase }); }
     return parts;
   }
   /* возвращает null (не найдено) или список звеньев, по которым нашлось */
@@ -544,9 +562,9 @@
     }
     return hits;
   }
-  var HIT_LABEL = { name: '', role: 'нашлось по должности', company: 'нашлось по компании', industry: 'нашлось по отрасли',
+  var HIT_LABEL = { name: '', role: 'нашлось по должности', company: 'нашлось по компании', industry: 'нашлось по сфере',
     companyDesc: 'нашлось по описанию компании', product: 'нашлось по продукту', service: 'нашлось по услуге',
-    hobby: 'нашлось по хобби', sport: 'нашлось по спорту', usefulness: 'нашлось по полю «Польза для других»' };
+    hobby: 'нашлось по хобби', sport: 'нашлось по спорту', usefulness: 'нашлось по полю «Могу дать»' };
   function hitLabel(h) {
     var l = HIT_LABEL[h.kind];
     if (!l) { return ''; }
@@ -554,14 +572,21 @@
   }
 
   function people() { return FIX.PEOPLE; }
-  function industryOf(p) { var c = companyOf(p.id); return c ? c.industry : ''; }
+  function industryOf(p) { var c = companyOf(p.id); return c && c.sphere ? FIX.dict.name('SPHERES', c.sphere) : ''; }
+  /* названия сферы и подотрасли компании — для фильтров и чипов умной строки (оба уровня FIX.DICT.SPHERES) */
+  function indNames(p) {
+    var c = companyOf(p.id), out = [];
+    if (c && c.sphere) { out.push(FIX.dict.name('SPHERES', c.sphere)); }
+    if (c && c.sub) { out.push(FIX.dict.name('SPHERES', c.sub)); }
+    return out;
+  }
 
   function filterPeople(opt) {
     opt = opt || {};
     var out = [];
     people().forEach(function (p) {
       if (opt.tariff && p.tariff !== opt.tariff) { return; }
-      if (opt.industry && industryOf(p) !== opt.industry) { return; }
+      if (opt.industry && indNames(p).indexOf(opt.industry) < 0) { return; }
       if (opt.goal && goalOf(p.id) !== opt.goal) { return; }
       var hits = [];
       if (opt.q && opt.q.trim()) {
@@ -580,22 +605,28 @@
     [/логист|склад|перевоз|транспорт|грузоперевоз/, 'Транспорт и логистика'],
     [/агро|сельск|ферм|аграр|урожа/, 'Сельское хозяйство'],
     [/производств|завод|фабрик/, 'Производство'],
-    [/розниц|торгов|магазин|e-?commerce|маркетплейс/, 'Торговля и E-commerce'],
+    [/розниц|торгов|магазин|e-?commerce|маркетплейс/, 'Торговля и e-commerce'],
     [/разработ|софт|digital|программ|медиа|связь/, 'IT, связь и медиа'],
-    [/медицин|клиник|здравоохран/, 'Здравоохранение и социальные услуги'],
-    [/образован|школ|обучен|детск/, 'Образование'],
-    [/кафе|ресторан|гостин|отел|туризм|общепит/, 'Гостиничный бизнес и туризм'],
-    [/спорт|развлечен|фитнес/, 'Индустрия развлечений, культура и спорт'],
-    [/консалт|юрист|подбор персонал|рекрут|пиар|pr\b/, 'Профессиональные услуги (B2B)'],
-    [/финанс|страхов|банк/, 'Финансы и страхование']
+    [/медицин|клиник|здравоохран|стоматолог/, 'Здравоохранение и социальные услуги'],
+    [/образован|школ|обучен|детск|edtech/, 'Образование и сообщества'],
+    [/кафе|ресторан|общепит|кейтеринг/, 'Рестораны и HoReCa'],
+    [/гостин|отел|туризм|базы отдыха|глэмпинг/, 'Гостиничный бизнес и туризм'],
+    [/спорт|развлечен|фитнес|кино|шоу|игры|клубы по интересам/, 'Индустрия развлечений, культура и спорт'],
+    [/консалт|юрист|подбор персонал|рекрут|пиар|pr\b|аутсорсинг/, 'Профессиональные услуги (B2B)'],
+    [/финанс|страхов|банк|инвест|лизинг|факторинг|венчур/, 'Финансы и страхование'],
+    [/энерг|нефт|газ|электро|добыч|металлург|эколог/, 'Энергетика, экология и добыча'],
+    [/наук|исследован|биотех|космос|робототех/, 'Наука и исследования'],
+    [/госзаказ|оборон|государствен|инфраструктурн/, 'Государственный сектор и оборонный заказ']
   ];
-  /* Оборот в умной строке сравнивается по диапазонам справочника FIX.TAXO.REVENUE (пять диапазонов, от меньшего к большему).
-     Границы в миллионах: [0, 60, 200, 500, 1000, ∞]; диапазон i покрывает [B[i], B[i+1]).
-     «до 60 млн» даёт только первый диапазон, «60–200 млн» только второй, «от 200 млн» и выше — третий и дальше, «миллиард плюс» — последний. */
-  var REV = FIX.TAXO.REVENUE, REV_B = [0, 60, 200, 500, 1000, Infinity];
-  var WORD_NUM = { 'шестьдесят': 60, 'двести': 200, 'пятьсот': 500 };
-  var RE_N = '(\\d+(?:[.,]\\d+)?|шестьдесят|двести|пятьсот)', RE_U = '(млн|миллион\\w*|млрд|миллиард\\w*)';
-  var RE_N2 = '(\\d+(?:[.,]\\d+)?|шестьдесят|двести|пятьсот|миллиард\\w*)';
+  /* Масштаб в умной строке сравнивается по диапазонам FIX.DICT.SCALE (шесть диапазонов s1…s6, от меньшего к большему).
+     Границы в миллионах: [0, 60, 200, 500, 800, 2000, ∞]; диапазон i покрывает [B[i], B[i+1]).
+     «до 60 млн» даёт только первый диапазон, «60–200 млн» только второй, «от 200 млн» и выше — с третьего, «миллиард плюс» — предпоследний и выше. */
+  var SCALE_IDS = FIX.DICT.SCALE.map(function (s) { return s.id; });
+  var SCALE_NAMES = FIX.DICT.SCALE.map(function (s) { return s.name; });
+  var REV_B = [0, 60, 200, 500, 800, 2000, Infinity];
+  var WORD_NUM = { 'шестьдесят': 60, 'двести': 200, 'пятьсот': 500, 'восемьсот': 800, 'два': 2 };
+  var RE_N = '(\\d+(?:[.,]\\d+)?|шестьдесят|двести|пятьсот|восемьсот|два)', RE_U = '(млн|миллион\\w*|млрд|миллиард\\w*)';
+  var RE_N2 = '(\\d+(?:[.,]\\d+)?|шестьдесят|двести|пятьсот|восемьсот|два|миллиард\\w*)';
   var RE_RANGE = new RegExp('(?:от\\s+)?' + RE_N + '\\s*' + RE_U + '?\\s*(?:-|–|—|до)\\s*' + RE_N2 + '\\s*' + RE_U + '?');
   var RE_ONE = new RegExp(RE_N + '\\s*' + RE_U + '|(?:^|[^а-я])(миллиард\\w*|млрд)');
   function revVal(n, unit, dflt) {
@@ -604,13 +635,14 @@
     var u = unit || dflt || 'млн';
     return /^(млрд|миллиард)/.test(u) ? v * 1000 : v;
   }
-  function revFirst(v) { for (var i = 0; i < 5; i++) { if (REV_B[i + 1] > v) { return i; } } return 4; }      /* первый диапазон, который заканчивается выше v */
-  function revLast(v) { for (var i = 4; i >= 0; i--) { if (REV_B[i] < v) { return i; } } return 0; }          /* последний диапазон, который начинается ниже v */
+  function revFirst(v) { for (var i = 0; i < 6; i++) { if (REV_B[i + 1] > v) { return i; } } return 5; }      /* первый диапазон, который заканчивается выше v */
+  function revLast(v) { for (var i = 5; i >= 0; i--) { if (REV_B[i] < v) { return i; } } return 0; }          /* последний диапазон, который начинается ниже v */
   function revB(v) { return v >= 1000 ? (v / 1000) + ' млрд' : v + ' млн'; }
   function revLabel(lo, hi) {
-    if (lo === hi) { return REV[lo]; }
+    if (lo === 0 && hi === 5) { return 'любой масштаб'; }
+    if (lo === hi) { return SCALE_NAMES[lo]; }
     if (lo === 0) { return 'до ' + revB(REV_B[hi + 1]); }
-    if (hi === 4) { return 'от ' + revB(REV_B[lo]); }
+    if (hi === 5) { return 'от ' + revB(REV_B[lo]); }
     var a = REV_B[lo], b = REV_B[hi + 1];
     return (b >= 1000 && a < 1000 ? revB(a) : String(a)) + '–' + revB(b);
   }
@@ -627,37 +659,62 @@
     if (!m) { return null; }
     var v = m[3] ? 1000 : revVal(m[1], m[2]), at = m.index, before = s.slice(Math.max(0, at - 16), at), after = s.slice(at + m[0].length, at + m[0].length + 14);
     if (/(?:^|[^а-я])(до|менее|меньше|не более|не выше|не больше)\s*$/.test(before)) { hi = revLast(v); return { lo: 0, hi: hi }; }
-    if (/(?:^|[^а-я])(от|более|больше|свыше|выше|не менее|минимум)\s*$/.test(before) || /^\s*(плюс|\+|и более|и больше|и выше)/.test(after)) { lo = revFirst(v); return { lo: lo, hi: 4 }; }
+    if (/(?:^|[^а-я])(от|более|больше|свыше|выше|не менее|минимум)\s*$/.test(before) || /^\s*(плюс|\+|и более|и больше|и выше)/.test(after)) { lo = revFirst(v); return { lo: lo, hi: 5 }; }
     lo = revFirst(v);                                                                       /* без уточнения: диапазон, в который попадает сумма */
-    for (var i = 4; i >= 0; i--) { if (REV_B[i] <= v) { lo = i; break; } }
+    for (var i = 5; i >= 0; i--) { if (REV_B[i] <= v) { lo = i; break; } }
     return { lo: lo, hi: lo };
   }
+  var SEEK_NAME = {};
+  (FIX.DICT.SEEK || []).forEach(function (x) { SEEK_NAME[x.id] = x.seek; });
   var GOAL_WORDS = [
-    [/ищут партн|ищу партн|ищет партн|ищем партн/, 'ищу партнёра'],
-    [/инвестор|ищут инвест|инвестиру/, 'инвестирую'],
-    [/покупател|закупщик|закупк/, 'покупаю'],
-    [/продают|продаю/, 'продаю'],
-    [/ментор/, 'готов быть ментором']
+    [/ищут партн|ищу партн|ищет партн|ищем партн/, SEEK_NAME.partners || 'partners'],
+    [/инвестор|ищут инвест|инвестиру/, SEEK_NAME.capital || 'capital'],
+    [/покупател|закупщик|закупк/, SEEK_NAME.suppliers || 'suppliers'],
+    [/продают|продаю/, SEEK_NAME.clients || 'clients'],
+    [/ментор/, SEEK_NAME.mentor || 'mentor']
   ];
   var INTL = /междунар|экспорт|зарубеж|за границ|внешн[а-я]+ рын|китай|казахстан/;
 
   /* примеры запросов обычной фразой (прозрачные подсказки в строке; решение заказчика, A-23) */
   var ASK_EXAMPLES = ['подборка предпринимателей стройки', 'оборот миллиард плюс', 'выходят на международный рынок'];
 
+  /* подотрасль сферы, которую называет запрос (например «маркетплейс» → «Маркетплейсы и e-commerce»),
+     или null: совпадение по словам названия с префиксным стемом (длина токена от 5) */
+  function subMatch(sphereName, s) {
+    var sp = (FIX.DICT.SPHERES || []).filter(function (x) { return x.name === sphereName; })[0];
+    if (!sp || !sp.subs) { return null; }
+    var toks = s.split(/[^а-яa-z0-9]+/).filter(function (w) { return w.length >= 5; });
+    for (var i = 0; i < sp.subs.length; i++) {
+      var words = norm(sp.subs[i].name).split(/[^а-яa-z0-9]+/).filter(function (w) { return w.length >= 4 && w !== 'и'; });
+      for (var j = 0; j < words.length; j++) {
+        for (var k = 0; k < toks.length; k++) {
+          if (words[j].indexOf(toks[k]) === 0 || toks[k].indexOf(words[j]) === 0) { return sp.subs[i]; }
+        }
+      }
+    }
+    return null;
+  }
+
   function parseAsk(phrase) {
     var s = norm(phrase).trim(), chips = [], i;
     if (!s) { return { chips: [], phrase: '' }; }
     for (i = 0; i < INDUSTRY_WORDS.length; i++) {
-      if (INDUSTRY_WORDS[i][0].test(s)) { chips.push({ id: 'ind', kind: 'отрасль', value: INDUSTRY_WORDS[i][1], label: 'отрасль: ' + INDUSTRY_WORDS[i][1] }); break; }
+      if (INDUSTRY_WORDS[i][0].test(s)) {
+        var sph = INDUSTRY_WORDS[i][1], sub = subMatch(sph, s);
+        chips.push(sub
+          ? { id: 'ind', kind: 'отрасль', value: sub.name, label: 'подотрасль: ' + sph + ' · ' + sub.name }
+          : { id: 'ind', kind: 'отрасль', value: sph, label: 'сфера: ' + sph });
+        break;
+      }
     }
     var rv = parseRevenue(s);
     if (rv) {
       var rl = revLabel(rv.lo, rv.hi);
-      chips.push({ id: 'rev', kind: 'оборот', value: rl, lo: rv.lo, hi: rv.hi, label: 'оборот: ' + rl + ', у открывших' });
+      chips.push({ id: 'rev', kind: 'оборот', value: rl, lo: rv.lo, hi: rv.hi, label: 'масштаб: ' + rl + ', у открывших' });
     }
     if (INTL.test(s)) { chips.push({ id: 'intl', kind: 'тема', value: 'международный рынок', label: 'тема: международный рынок' }); }
     for (i = 0; i < GOAL_WORDS.length; i++) {
-      if (GOAL_WORDS[i][0].test(s)) { chips.push({ id: 'goal', kind: 'цель', value: GOAL_WORDS[i][1], label: 'цель: ' + GOAL_WORDS[i][1] + ', у открывших' }); break; }
+      if (GOAL_WORDS[i][0].test(s)) { chips.push({ id: 'goal', kind: 'цель', value: GOAL_WORDS[i][1], label: 'ищет: ' + GOAL_WORDS[i][1] + ', у открывших' }); break; }
     }
     if (!chips.length) {
       var words = s.replace(/[^а-яa-z0-9\s-]/g, ' ').split(/\s+/).filter(function (w) { return w.length >= 4; });
@@ -666,12 +723,12 @@
     return { chips: chips, phrase: phrase };
   }
 
-  var REV_ORDER = REV;
+  var REV_ORDER = SCALE_NAMES;
   function intlText(p) {
     var c = companyOf(p.id), e = extOf(p.id), t = [];
     if (c) { t.push(c.desc); }
     productsOf(p.id).forEach(function (pr) { t.push(pr.name + ' ' + pr.short); });
-    if (fieldAccess(p.id, 'usefulness').visible) { t.push(e.usefulness); }
+    if (fieldAccess(p.id, 'givePhrase').visible) { t.push(e.givePhrase); }
     return norm(t.join(' '));
   }
 
@@ -686,14 +743,15 @@
       active.forEach(function (ch) {
         if (!ok) { return; }
         if (ch.id === 'ind') {
-          if (c && c.industry === ch.value) { how.push('отрасль совпала'); } else { ok = false; }
+          /* чип «сфера» хранит название сферы или подотрасли из FIX.DICT.SPHERES; у компании сравниваем оба уровня */
+          if (indNames(p).indexOf(ch.value) >= 0) { how.push('сфера совпала'); } else { ok = false; }
         } else if (ch.id === 'rev') {
-          var ri = c ? REV.indexOf(c.revenue) : -1;
-          if (c && c.revenueOpen && ri >= ch.lo && ri <= ch.hi) { how.push('оборот открыт владельцем'); } else { ok = false; }
+          var ri = c ? SCALE_IDS.indexOf(c.scale) : -1;
+          if (c && c.scaleOpen && ri >= ch.lo && ri <= ch.hi) { how.push('масштаб открыт владельцем'); } else { ok = false; }
         } else if (ch.id === 'intl') {
           if (INTL.test(intlText(p))) { how.push('выход на международный рынок'); } else { ok = false; }
         } else if (ch.id === 'goal') {
-          if (goalOf(p.id) === ch.value) { how.push('цель открыта владельцем: ' + ch.value); } else { ok = false; }
+          if (goalOf(p.id) === ch.value) { how.push('поле «Ищу» открыто владельцем: ' + ch.value); } else { ok = false; }
         } else if (ch.id === 'words') {
           var h = matchQuery(p, ch.value);
           if (h && h.length) { how.push(hitLabel(h[0]) || 'нашлось по имени'); } else { ok = false; }
@@ -702,7 +760,7 @@
       if (ok && active.length) { exact.push({ p: p, how: how }); }
     });
     if (hasRev || hasGoal) {
-      notes.push((hasRev && hasGoal ? 'Оборот и цель учитываются' : hasRev ? 'Оборот учитывается' : 'Цель учитывается') +
+      notes.push((hasRev && hasGoal ? 'Масштаб и «Ищу» учитываются' : hasRev ? 'Масштаб учитывается' : '«Ищу» учитывается') +
         ' только у тех, кто открыл ' + (hasRev && hasGoal ? 'их' : hasRev ? 'его' : 'её') + ' всем участникам. У остальных значение не показывается и в отбор не входит.');
     }
     exact = exact.slice(0, 8);
@@ -716,11 +774,11 @@
       var pool = order;
       if (rc) {
         pool = people().map(function (x) { return x.id; }).filter(function (id) {
-          var cc = companyOf(id), ri = cc ? REV.indexOf(cc.revenue) : -1;
-          return cc && !cc.revenueOpen && ri >= rc.lo - 1 && ri <= rc.hi + 1;
+          var cc = companyOf(id), ri = cc ? SCALE_IDS.indexOf(cc.scale) : -1;
+          return cc && !cc.scaleOpen && ri >= rc.lo - 1 && ri <= rc.hi + 1;
         });
         pool.sort(function (x, y) {
-          var dx = Math.abs(REV.indexOf(companyOf(x).revenue) - (rc.lo + rc.hi) / 2), dy = Math.abs(REV.indexOf(companyOf(y).revenue) - (rc.lo + rc.hi) / 2);
+          var dx = Math.abs(SCALE_IDS.indexOf(companyOf(x).scale) - (rc.lo + rc.hi) / 2), dy = Math.abs(SCALE_IDS.indexOf(companyOf(y).scale) - (rc.lo + rc.hi) / 2);
           return dx - dy || (order.indexOf(x) < 0 ? 99 : order.indexOf(x)) - (order.indexOf(y) < 0 ? 99 : order.indexOf(y));
         });
       }
@@ -728,7 +786,7 @@
         if (ids.indexOf(pid) >= 0 || exact.length + more.length >= 5) { return; }
         var pp = person(pid);
         if (!pp) { return; }
-        if (activeInd && industryOf(pp) === activeInd.value) { return; }
+        if (activeInd && indNames(pp).indexOf(activeInd.value) >= 0) { return; }
         if (hasGoal && goalOf(pid)) { return; }
         more.push({ p: pp, how: [] });
       });

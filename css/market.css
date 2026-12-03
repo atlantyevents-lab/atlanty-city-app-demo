@@ -1,4 +1,4 @@
-/* Маркетплейс и партнёры (блоки H и K). Владелец S4a. Классы с префиксом mkt-. Цвета и размеры — только через токены tokens.css.
+/* КипяТОЛК и партнёры (блоки H и K). Владелец S4a. Классы с префиксом mkt-. Цвета и размеры — только через токены tokens.css.
    Стили привязаны к разметке js/screens/H.js и K.js; общие компоненты (card, chip, btn, tag, row, kt-*, prog-item, feed-item) — из app.css. */
 
 /* ---------- общее ---------- */
@@ -181,7 +181,7 @@ button.mkt-row:hover .r-title { color: var(--accent-text); }
 .mkt-step > .ic:last-child { width: 15px; height: 15px; color: var(--ink-dim); flex: none; }
 .mkt-step:hover .pi-title { color: var(--accent-text); }
 
-/* ---------- КипяTALK (H5) ---------- */
+/* ---------- КипяТОЛК (H5) ---------- */
 .mkt-mini { display: block; width: 100%; height: auto; }
 .mkt-mini .r { fill: var(--bg); stroke: var(--line); stroke-width: 1; }
 .mkt-mini .r.lit { fill: color-mix(in srgb, var(--accent-solid) 20%, var(--card)); stroke: var(--accent-solid); stroke-width: 2; }

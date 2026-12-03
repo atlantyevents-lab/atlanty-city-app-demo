@@ -105,7 +105,7 @@
       ac: ['AC-PART-01'],
       what: [
         'Партнёр: статус (у генерального значок-звезда), описание, логотип-заглушка.',
-        'Контактное лицо, место партнёра на Экспо со ссылкой на схему или карту, связь с карточкой экспонента или компании, КипяTALK партнёра (если он ведёт).',
+        'Контактное лицо, место партнёра на Экспо со ссылкой на схему или карту, связь с карточкой экспонента или компании, КипяТОЛК партнёра (если он ведёт).',
         'Список предложений с типом и сроком; переход к условиям (K3).'
       ],
       rules: [
@@ -136,7 +136,7 @@
         : '';
       const kts = x.ksessions ? F.KIPATALK.filter(k => k.ex === x.ksessions).sort((a, b) => (a.day + a.time).localeCompare(b.day + b.time)) : [];
       const ktRows = kts.map(k =>
-        '<button class="mkt-row" data-go="H5"><div class="grow"><div class="r-title">' + esc(k.title) + '</div><div class="r-sub">' + esc(k.day + ' · ' + k.time) + ' · КипяTALK</div></div>' + icon('chevR') + '</button>').join('');
+        '<button class="mkt-row" data-go="H5"><div class="grow"><div class="r-title">' + esc(k.title) + '</div><div class="r-sub">' + esc(k.day + ' · ' + k.time) + ' · КипяТОЛК</div></div>' + icon('chevR') + '</button>').join('');
       const offers = (x.offers || []).map((o, i) =>
         '<button class="mkt-offer-row" data-go="' + k3Go(p, i) + '"><div class="grow"><div class="r-title">' + esc(cap(p.offers[i] || '')) + '</div>' +
         '<div class="r-sub">' + esc(o.type) + ' · ' + esc(o.until) + '</div></div>' + icon('chevR') + '</button>').join('');

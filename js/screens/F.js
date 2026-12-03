@@ -71,8 +71,8 @@
   const mstOf = m => (m.status === 'cancelled' && m.withdrawn) ? 'отозвана' : MST[m.status];
   /* что увидит адресат заявки: причина и только те поля, которые ваши настройки видимости открывают всем (D-47) */
   function sees() {
-    const goal = myVis('goals') === 'all' ? ((F.PS && F.PS.goalTitle && F.PS.main) ? F.PS.goalTitle(F.PS.main) : (F.ME.goals[0] || '')) : '';
-    const use = myVis('usefulness') === 'all' ? (myVal('usefulness') || '') : '';
+    const goal = myVis('goalsYear') === 'all' ? ((F.PS && F.PS.goalTitle && F.PS.main) ? F.PS.goalTitle(F.PS.main) : '') : '';
+    const use = myVis('givePhrase') === 'all' ? (myVal('givePhrase') || '') : '';
     const parts = ['причину'];
     if (goal) { parts.push('вашу цель «' + goal + '»'); }
     if (use) { parts.push('пользу: ' + use); }
@@ -231,9 +231,11 @@
     return P.filterPeople(o).length;
   }
   function f1ListHTML(st) {
-    const res = f1Filtered(st), lim = st.limit || 8;
+    const res0 = f1Filtered(st), lim = st.limit || 8;
+    const cf = D.circle ? D.circle.filter(res0.map(r => r.p.id)) : null;
+    const res = cf && cf.effective ? res0.filter(r => cf.ids.indexOf(r.p.id) >= 0) : res0;
     const has = st.q || st.tariff || st.industry || st.goal;
-    let h = '<div class="ppl-count"><span>Найдено: ' + res.length + ' ' + plural(res.length, PEOPLE_FORMS) + '</span>' +
+    let h = (D.circle ? D.circle.bar() : '') + (cf && cf.thin ? D.circle.thin() : '') + '<div class="ppl-count"><span>Найдено: ' + res.length + ' ' + plural(res.length, PEOPLE_FORMS) + '</span>' +
       (has ? '<button data-act="f1-reset">Сбросить</button>' : '') + '</div>';
     if (!res.length) {
       h += '<div class="card ppl-empty"><div class="e-title">Никого не нашли</div>' +
@@ -297,11 +299,11 @@
         D.segbar(SEG, 'F1') + linksRail() +
         '<div class="ppl-body">' +
         (!myConsent('profile') ? '<div class="banner warn">' + icon('alert') + '<div class="cap"><b>Ваш профиль скрыт из каталога.</b> Участники вас не найдут. <button class="ppl-inline" data-go="L6">Включить в «Приватности»</button></div></div>' : '') +
-        '<div class="ppl-field">' + smartBar('') + askExamples() + '</div>' +
+        '<div class="ppl-field"><div class="as-row">' + smartBar('') + (D.assistBtn ? D.assistBtn() : '') + '</div>' + askExamples() + '</div>' +
         '<div class="ppl-sec">Предметный кофе<button class="more" data-go="F6">Все</button></div>' + f1CoffeeBlock() +
         '<div class="ppl-sec">Все участники</div>' +
         '<div class="ppl-search">' + icon('search') + '<input class="input" type="search" id="f1-q" placeholder="Поиск по списку: имя, компания, продукт" value="' + esc(st.q) + '" aria-label="Поиск по списку участников: имя, компания, продукт, услуга, хобби"></div>' +
-        '<div class="chip-rail ppl-flt">' + chip('tariff', 'Тариф') + chip('industry', 'Отрасль') + chip('goal', 'Цель') + '</div>' +
+        '<div class="chip-rail ppl-flt">' + chip('tariff', 'Тариф') + chip('industry', 'Сфера') + chip('goal', 'Цель') + '</div>' +
         '<div class="ppl-wrap" id="f1-wrap">' + f1ListHTML(st) + '</div>' +
         '</div></div>';
     },
@@ -333,9 +335,12 @@
       title = 'Тариф';
       ['Первый класс', 'Бизнес', 'Оптимум', 'Спутник'].forEach(t => opts.push([t, t]));
     } else if (key === 'industry') {
-      title = 'Отрасль';
+      title = 'Сфера';
       const cnt = {};
-      F.PEOPLE.forEach(p => { const i = P.industryOf(p); if (i) { cnt[i] = (cnt[i] || 0) + 1; } });
+      F.PEOPLE.forEach(p => {
+        const c = P.company(p.id);
+        [c && c.sphere, c && c.sub].forEach(id => { if (id) { const n = F.dict.name('SPHERES', id); cnt[n] = (cnt[n] || 0) + 1; } });
+      });
       Object.keys(cnt).sort((a, b) => cnt[b] - cnt[a] || a.localeCompare(b, 'ru')).forEach(i => opts.push([i, i]));
     } else {
       title = 'Цель на форуме';
@@ -448,15 +453,19 @@
 
   /* ================= F2 «Карточка человека» ================= */
 
+  /* названия полей словаря v4: у человека нет «отрасли» и «оборота» — есть сфера компании, масштаб, хобби и «могу дать» */
+  const hobbyLine = e => ((e.hobbies || []).map(h => F.dict.name('HOBBIES', h)).concat(e.hobbiesCustom || [])).join(', ');
+  const sportLine = e => ((e.sports || []).map(h => F.dict.name('HOBBIES', h)).concat(e.sportsCustom || [])).join(', ');
+  const indOf = c => c ? [c.sphere ? F.dict.name('SPHERES', c.sphere) : '', c.sub ? F.dict.name('SPHERES', c.sub) : ''].filter(Boolean).join(' · ') : '';
   const FIELDS = [
     { id: 'site', label: 'Сайт', get: (p, c) => c ? c.site : '' },
-    { id: 'industry', label: 'Отрасль', get: (p, c) => c ? c.industry : '' },
+    { id: 'sphere', label: 'Сфера', get: (p, c) => indOf(c) },
     { id: 'communities', label: 'Бизнес-сообщества', get: (p, c, e) => (e.communities || []).join(', ') },
-    { id: 'hobby', label: 'Хобби', get: (p, c, e) => e.hobby },
-    { id: 'sport', label: 'Спорт', get: (p, c, e) => e.sport },
-    { id: 'usefulness', label: 'Польза для других', get: (p, c, e) => e.usefulness },
-    { id: 'goals', label: 'Цель на форуме', get: p => p.goal },
-    { id: 'revenue', label: 'Оборот компании', get: (p, c) => c ? c.revenue : '' },
+    { id: 'hobbies', label: 'Хобби', get: (p, c, e) => hobbyLine(e) },
+    { id: 'sports', label: 'Спорт', get: (p, c, e) => sportLine(e) },
+    { id: 'givePhrase', label: 'Могу дать', get: (p, c, e) => e.givePhrase },
+    { id: 'seek', label: 'Ищу', get: p => P.goalOf(p.id) },
+    { id: 'scale', label: 'Масштаб компании', get: (p, c) => c && c.scale ? F.dict.name('SCALE', c.scale) : '' },
     { id: 'request', label: 'Запрос на фестиваль', get: (p, c, e) => e.request },
     { id: 'instagram', label: 'Instagram', get: (p, c, e) => e.instagram },
     { id: 'telegram', label: 'Telegram', get: (p, c, e) => e.telegram }
@@ -482,11 +491,11 @@
         h += '<div class="ppl-grp"><span class="ppl-lvl">' + icon(LEVEL_ICON[l]) + esc(VIS[l]) + '</span>' +
           '<div class="ppl-because">' + icon('eye') + '<span>Видно вам, потому что ' + esc(gr.vis[0].a.because) + '</span></div>' +
           gr.vis.map(x => '<div class="ppl-f"><div class="k">' + esc(x.f.label) + '</div><div class="v">' + esc(x.v) +
-            (x.f.id === 'revenue' ? ' <span class="ppl-note">открыт владельцем для всех участников</span>' : '') + '</div></div>').join('') + '</div>';
+            (x.f.id === 'scale' ? ' <span class="ppl-note">открыт владельцем для всех участников</span>' : '') + '</div></div>').join('') + '</div>';
       }
       if (gr.hid.length) {
         h += '<div class="ppl-grp"><div class="ppl-lock">' + icon('lock') + '<div><b>' + esc(gr.hid.map(x => x.f.label).join(', ')) + '</b>: ' + esc(HIDDEN_WHY[l]) +
-          (gr.hid.some(x => x.f.id === 'revenue') ? '. Оборот используется только подбором' : '') + '</div></div></div>';
+          (gr.hid.some(x => x.f.id === 'scale') ? '. Масштаб используется только подбором' : '') + '</div></div></div>';
       }
     });
     h += '<div class="ppl-grp"><div class="ppl-lock">' + icon('lock') + '<div><b>Семейное положение, дети</b>: скрыто владельцем, в каталоге не показывается</div></div></div>';
@@ -566,7 +575,7 @@
         '<div class="banner info">' + icon('eye') + '<div class="cap">Уровень видимости каждого поля задаёт сам участник. <button class="ppl-inline" data-go="L6">Ваши настройки в «Приватности»</button></div></div>' +
         '<div class="ppl-sec">Компания и продукты</div>' +
         '<div class="ppl-box">' +
-        (c ? '<button class="ppl-rowlink" data-go="F12/' + c.id + '"><span class="ppl-sq">' + icon('building') + '</span><span class="grow"><span class="r-title">' + esc(c.name) + '</span><span class="r-sub">' + esc(c.industry) + '</span></span>' + icon('chevR') + '</button>' : '') +
+        (c ? '<button class="ppl-rowlink" data-go="F12/' + c.id + '"><span class="ppl-sq">' + icon('building') + '</span><span class="grow"><span class="r-title">' + esc(c.name) + '</span><span class="r-sub">' + esc(indOf(c)) + '</span></span>' + icon('chevR') + '</button>' : '') +
         pr.map(x => '<button class="ppl-rowlink" data-go="H10/' + x.id + '"><span class="ppl-sq">' + icon('briefcase') + '</span><span class="grow"><span class="r-title">' + esc(x.name) + '</span><span class="r-sub">' + esc(x.kind) + ' · ' + esc(x.short) + '</span></span>' + icon('chevR') + '</button>').join('') +
         '</div>' +
         '<div class="ppl-acts" style="padding-left:0"><button class="btn btn-ghost btn-sm" data-go="M1">Заметка о человеке</button></div>' +
@@ -597,13 +606,13 @@
       fr: ['FR-PROF-10', 'FR-PROF-09', 'FR-SRCH-01', 'FR-PPL-10'],
       ac: ['AC-SRCH-01'],
       what: [
-        'Карточка компании участника: название, отрасль, описание, оборот (только если владелец открыл его всем), сайт.',
+        'Карточка компании участника: название, сфера и подотрасль, описание, масштаб (только если владелец открыл его всем), сайт.',
         'Продукты и услуги компании (переход в H10) и люди компании (F2) с «+ Путь» и «Хочу встретиться».',
         'Компания ME (co00) показана как ваша: ссылка на редактирование профиля.'
       ],
       rules: [
         'Страниц компании без владельца-человека нет: поиск идёт по цепочке «человек, компания, продукт» (FR-SRCH-01).',
-        'Оборот скрыт по умолчанию и используется только подбором; значение показывается лишь у компаний, где владелец открыл его (FR-PROF-09).',
+        'Масштаб скрыт по умолчанию и используется только подбором; значение показывается лишь у компаний, где владелец открыл его (FR-PROF-09).',
         'Проверки компании по ИНН для участников нет (в отличие от экспонентов).',
         'Продукты без цен, заказов и отзывов (D-37).'
       ],
@@ -613,27 +622,30 @@
       let c = F.company(ctx.param) || F.company('co01');
       const me = c.ownerId === 'me';
       if (me && F.PS && F.PS.val) {
-        c = Object.assign({}, c, { name: F.PS.val.company || c.name, industry: F.PS.val.industry || c.industry, site: F.PS.val.site || c.site,
-          revenue: F.PS.val.revenue || c.revenue, revenueOpen: myVis('revenue') === 'all' });
+        const b0 = (F.ME.businesses || [])[0] || {};
+        c = Object.assign({}, c, { name: F.PS.val.company || c.name,
+          sphere: F.PS.val.sphere || b0.sphere || c.sphere, sub: F.PS.val.sub || b0.sub || c.sub,
+          scale: F.PS.val.scale || b0.scale || c.scale, site: F.PS.val.site || c.site,
+          scaleOpen: myVis('scale') === 'all' });
       }
       const owner = me ? null : person(c.ownerId);
       const pr = F.productsOf(c.id);
-      /* видимость отрасли и сайта: у своей компании по настройкам «Приватности» (S7), у чужой по настройкам владельца */
+      /* видимость сферы и сайта: у своей компании по настройкам «Приватности» (S7), у чужой по настройкам владельца */
       const lvlOf = fid => me ? myVis(fid) : (owner ? P.fieldAccess(owner.id, fid).level : 'all');
       const shown = fid => me ? myVis(fid) !== 'only_me' : (owner ? P.fieldAccess(owner.id, fid).visible : true);
-      const showInd = shown('industry'), showSite = shown('site');
+      const showInd = shown('sphere'), showSite = shown('site');
       const hideWhy = fid => esc(me ? 'скрыто вашими настройками «Только вы»; участники этого поля не видят' : HIDDEN_WHY[lvlOf(fid)] || 'скрыто владельцем');
-      const revBlock = c.revenueOpen
-        ? '<div class="k">Оборот компании</div><div class="v">' + esc(c.revenue) + ' <span class="ppl-note">открыт владельцем для всех участников</span></div>'
-        : '<div class="ppl-lock">' + icon('lock') + '<div><b>Оборот компании</b>: скрыт владельцем' + (me ? '. Откройте его в «Приватности», если хотите показывать участникам' : '') + '. Используется только подбором</div></div>';
+      const revBlock = c.scaleOpen
+        ? '<div class="k">Масштаб компании</div><div class="v">' + esc(c.scale ? F.dict.name('SCALE', c.scale) : '') + ' <span class="ppl-note">открыт владельцем для всех участников</span></div>'
+        : '<div class="ppl-lock">' + icon('lock') + '<div><b>Масштаб компании</b>: скрыт владельцем' + (me ? '. Откройте его в «Приватности», если хотите показывать участникам' : '') + '. Используется только подбором</div></div>';
       const indRow = showInd
-        ? '<div class="ppl-f"><div class="k">Отрасль</div><div class="v">' + esc(c.industry) + '</div></div>'
-        : '<div class="ppl-f"><div class="ppl-lock">' + icon('lock') + '<div><b>Отрасль</b>: ' + hideWhy('industry') + '</div></div></div>';
+        ? '<div class="ppl-f"><div class="k">Сфера</div><div class="v">' + esc(indOf(c)) + '</div></div>'
+        : '<div class="ppl-f"><div class="ppl-lock">' + icon('lock') + '<div><b>Сфера</b>: ' + hideWhy('sphere') + '</div></div></div>';
       const siteRow = showSite
         ? '<div class="ppl-f"><div class="k">Сайт</div><div class="v"><button class="ppl-inline" data-act="ext-site" data-arg="' + esc(c.site) + '">' + icon('link') + esc(c.site) + '</button></div></div>'
         : '<div class="ppl-f"><div class="ppl-lock">' + icon('lock') + '<div><b>Сайт</b>: ' + hideWhy('site') + '</div></div></div>';
       return '<div class="scr">' +
-        D.head(Object.assign({ eyebrow: 'Компания участника', title: esc(c.name), sub: showInd ? esc(c.industry) : '', paren: paren(me ? 'это ваша компания' : 'владелец: ' + (owner ? owner.name : '')) }, backOf('F1'))) +
+        D.head(Object.assign({ eyebrow: 'Компания участника', title: esc(c.name), sub: showInd ? esc(indOf(c)) : '', paren: paren(me ? 'это ваша компания' : 'владелец: ' + (owner ? owner.name : '')) }, backOf('F1'))) +
         '<div class="ppl-body">' +
         (me ? '<div class="banner info">' + icon('user') + '<div class="cap">Так вашу компанию видят участники. <button class="ppl-inline" data-go="L7">Править в профиле</button><button class="ppl-inline" data-go="L6">Настроить видимость в «Приватности»</button></div></div>' : '') +
         (me && !myConsent('profile') ? '<div class="banner warn">' + icon('alert') + '<div class="cap"><b>Ваш профиль скрыт из каталога.</b> Участники не найдут вас и вашу компанию в поиске. <button class="ppl-inline" data-go="L6">Включить в «Приватности»</button></div></div>' : '') +
@@ -1106,7 +1118,8 @@
       depends: ['D-46', 'D-50', 'FR-PPL-09']
     },
     html() {
-      const picks = P.COFFEE_PICKS;
+      const cf6 = D.circle ? D.circle.filter(P.COFFEE_PICKS.slice()) : null;
+      const picks = cf6 && cf6.effective ? cf6.ids : P.COFFEE_PICKS;
       const inv = Object.keys(S.invited).length;
       const pts = P.COFFEE_POINTS.filter(x => x.tariffs.indexOf(F.ME.tariff) >= 0);
       const rows = picks.map(id => personRow(person(id), { acts: coffeeActs(id) })).join('');
@@ -1117,6 +1130,7 @@
         '<div class="kpi-cell"><div class="k">Приглашено</div><div class="v">' + inv + '</div></div>' +
         '<div class="kpi-cell"><div class="k">Ожидают ответа</div><div class="v">' + P.pendingOut() + '<span class="k"> из ' + P.LIMITS.outPending + '</span></div></div></div>' +
         '<div class="banner info">' + icon('pin') + '<div class="cap"><b>Точки для кофе по вашему тарифу:</b> ' + esc(pts.map(x => x.name + ' (' + x.note + ')').join('; ')) + '</div></div>' +
+        (D.circle ? D.circle.bar() : '') + (cf6 && cf6.thin ? D.circle.thin() : '') +
         '<div class="ppl-box"><div class="ppl-list">' + rows + '</div></div>' +
         '<div class="ppl-note">Подборка пересчитывается каждый день. Каждый человек показан с причиной; числовых оценок совпадения нет.</div>' +
         '<button class="btn btn-ghost btn-block" data-go="F5">Мои заявки</button>' +
@@ -1291,19 +1305,21 @@
 
   function f9ListHTML(f) {
     const q = P.norm(f.q || '');
+    const expLine = sp => (sp.expertise || []).map(t => F.dict.name('TASKS', t)).join(' ');
     let keys = Object.keys(F.SPEAKERS);
-    if (f.lever !== 'all') { keys = keys.filter(k => F.SPEAKERS[k].lever === f.lever); }
-    if (q) { keys = keys.filter(k => { const p = F.SPEAKERS[k]; return P.norm(p.name + ' ' + p.company + ' ' + p.role).indexOf(q) >= 0; }); }
+    if (f.task !== 'all') { keys = keys.filter(k => (F.SPEAKERS[k].expertise || []).indexOf(f.task) >= 0); }
+    if (q) { keys = keys.filter(k => { const p = F.SPEAKERS[k]; return P.norm(p.name + ' ' + p.company + ' ' + p.role + ' ' + expLine(p)).indexOf(q) >= 0; }); }
     keys.sort((a, b) => F.SPEAKERS[a].name.localeCompare(F.SPEAKERS[b].name, 'ru'));
     if (!keys.length) {
-      return '<div class="card ppl-empty"><div class="e-title">Никого не нашли</div><div class="e-text">Измените запрос или снимите фильтр рычага.</div></div>';
+      return '<div class="card ppl-empty"><div class="e-title">Никого не нашли</div><div class="e-text">Измените запрос или снимите фильтр задачи.</div></div>';
     }
     return '<div class="ppl-count"><span>' + keys.length + ' ' + plural(keys.length, PEOPLE_FORMS) + '</span></div><div class="ppl-box"><div class="list">' + keys.map(k => {
       const p = F.SPEAKERS[k], ns = F.speakerSessions(k).length, mw = F.mentorWindows(k).length;
+      const exps = (p.expertise || []).map(t => '<span class="tag accent">' + esc(F.dict.name('TASKS', t)) + '</span>').join(' ');
       return '<button class="row clickable" data-go="C5/' + k + '">' + avatar(p.name, 'sm') + '<div class="grow">' +
         '<div class="r-title">' + esc(p.name) + (mw ? ' <span class="tag">ментор</span>' : '') + '</div>' +
         '<div class="r-sub">' + esc(p.role) + ' · ' + esc(p.company) + '</div>' +
-        '<div class="sess-meta" style="margin-top:4px"><span class="tag accent">' + esc(p.lever || '') + '</span>' +
+        '<div class="sess-meta" style="margin-top:4px">' + exps +
         '<span class="cap">' + ns + ' ' + plural(ns, ['сессия', 'сессии', 'сессий']) + ' · ' + (mw ? mw + ' ' + plural(mw, ['окно', 'окна', 'окон']) + ' менторства' : 'без менторства') + '</span></div></div>' + icon('chevR') + '</button>';
     }).join('') + '</div></div>';
   }
@@ -1315,9 +1331,9 @@
       fr: ['FR-PROG-07', 'FR-PPL-01', 'FR-PPL-11'],
       ac: ['AC-PPL-07'],
       what: [
-        'Сегмент «Спикеры» вкладки «Участники»: имя, роль, компания, рычаг, число сессий и менторских окон.',
+        'Сегмент «Спикеры» вкладки «Участники»: имя, роль, компания, задачи экспертизы, число сессий и менторских окон.',
         'Менторы отмечены тегом; запись к ментору — в карточке спикера (C5) и в виде «Менторские» (D1). В подзаголовке: сколько менторов и сколько менторских окон (по данным окон, а не по числу менторов).',
-        'Поиск по имени, компании и роли; фильтр по рычагам; тот же ряд ссылок, что на F1.'
+        'Поиск по имени, компании и роли; фильтр по задачам; тот же ряд ссылок, что на F1.'
       ],
       rules: [
         'Спикер без сессий не показывается: каталог строится по связям с программой.',
@@ -1328,9 +1344,9 @@
     },
     html(ctx) {
       const st = ctx.state;
-      const f = st.f || (st.f = { lever: 'all', q: '' });
-      const chips = ['all'].concat(F.LEVERS).map(l =>
-        '<button class="chip' + (f.lever === l ? ' on' : '') + '" data-act="f9-lever" data-arg="' + esc(l) + '">' + (l === 'all' ? 'Все рычаги' : esc(l)) + '</button>').join('');
+      const f = st.f || (st.f = { task: 'all', q: '' });
+      const chips = ['all'].concat(F.dict.TASKS.map(t => t.id)).map(l =>
+        '<button class="chip' + (f.task === l ? ' on' : '') + '" data-act="f9-task" data-arg="' + esc(l) + '">' + (l === 'all' ? 'Все задачи' : esc(F.dict.name('TASKS', l))) + '</button>').join('');
       const keys = Object.keys(F.SPEAKERS), n = keys.length;
       const mentors = keys.filter(k => F.mentorWindows(k).length).length, wins = keys.reduce((a, k) => a + F.mentorWindows(k).length, 0);
       return '<div class="scr">' +
@@ -1352,5 +1368,5 @@
       }
     }
   });
-  D.action('f9-lever', el => { D.st('F9').f.lever = el.dataset.arg; D.rerender(); });
+  D.action('f9-task', el => { D.st('F9').f.task = el.dataset.arg; D.rerender(); });
 })();

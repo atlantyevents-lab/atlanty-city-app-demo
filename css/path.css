@@ -1,7 +1,7 @@
 /* Раздел «Мой путь и ИИ-помощники» (блоки B и N), владелец S2. Префикс классов pth-.
    Цвета и размеры только через токены tokens.css и роли app.css (--ok, --warn, --err); без эмодзи, индиго, синего и внешних шрифтов.
    Типы пунктов различаются цветом и формой метки: сессии и практики — круг (оранжевый), встречи — ромб (зелёный),
-   стенды и КипяTALK — скруглённый квадрат (янтарный), нетворкинг и досуг — кольцо (нейтральный), дела — точка. */
+   стенды и КипяТОЛК — скруглённый квадрат (янтарный), нетворкинг и досуг — кольцо (нейтральный), дела — точка. */
 
 /* ---------- каркас экранов ---------- */
 .pth-body { padding: 14px 20px 0; display: flex; flex-direction: column; gap: 14px; overflow-wrap: anywhere; }
@@ -219,6 +219,10 @@
 .pth-sheet-list { list-style: none; display: flex; flex-direction: column; gap: 8px; margin: 0 0 4px; padding: 0; font-size: 14px; line-height: 1.4; }
 .pth-sheet-list li { padding-left: 16px; position: relative; }
 .pth-sheet-list li::before { content: ''; position: absolute; left: 0; top: 8px; width: 6px; height: 6px; border-radius: 50%; background: var(--accent-solid); }
+/* переключатель «Показывать, что открывается с другим билетом» в листе пересборки (RW-PATH-05) */
+.pth-oth { display: flex; align-items: center; gap: 12px; margin: 10px 0 4px; min-height: 44px; }
+.pth-oth .toggle { flex: none; }
+.pth-oth-t { font-size: 14px; line-height: 1.35; color: var(--ink); }
 
 /* ---------- B6: заменить пункт ---------- */
 .pth-pin {

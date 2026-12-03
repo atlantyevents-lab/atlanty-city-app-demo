@@ -386,8 +386,32 @@
     return p;
   }
 
+  /* Запросы «Могу помочь» (DEV_05 3.5, W3-B): тип request с seek/task для path.help.
+     seek ∈ give зрителя или task ∈ expertise зрителя; until — 'DD.MM' (до конца дня) или число абсолютных минут. */
+  var FEED_REQUESTS = [
+    { id: 'hr01', type: 'request', authorId: 'p12', seek: 'partners', task: 'scale',
+      text: 'Ищу партнёра по складской логистике на юге: нужны DryHubs и транспортники, которые возят сборные грузы.',
+      until: '28.02', createdAt: 2600, state: 'published' },
+    { id: 'hr02', type: 'request', authorId: 'p19', seek: 'market', task: 'new_markets',
+      text: 'Выходит на рынок Казахстана: нужен кто-то с опытом сертификации и первых клиентов там.',
+      until: '28.02', createdAt: 2700, state: 'published' },
+    { id: 'hr03', type: 'request', authorId: 'p21', task: 'partners',
+      text: 'Строю сеть упаковочных производств: ищу технолога упаковки и партнёра по сырью.',
+      until: '27.02', createdAt: 2500, state: 'published' },
+    { id: 'hr04', type: 'request', authorId: 'p02', seek: 'partners',
+      text: 'Ищу партнёра по оптовым поставкам стройматериалов для региональных объектов.',
+      until: '26.02', createdAt: 2400, state: 'published' },
+    { id: 'hr05', type: 'request', authorId: 'me', seek: 'partners', task: 'scale',
+      text: 'Собственный запрос: ищу партнёров по логистике (не должен показываться самому себе).',
+      until: '28.02', createdAt: 2650, state: 'published' },
+    { id: 'hr06', type: 'request', authorId: 'p24', task: 'finance',
+      text: 'Ищу бухгалтера на аутсорс для ИП на УСН: закрытие года и зарплатный проект.',
+      until: '28.02', createdAt: 2750, state: 'published' }
+  ];
+
   Object.assign(window.FIX, {
     FEED_POSTS: FEED_POSTS,
+    FEED_REQUESTS: FEED_REQUESTS,
     FEED_KINDS: FEED_KINDS,
     FEED_PROMPTS: FEED_PROMPTS,
     FEED_REASONS: FEED_REASONS,

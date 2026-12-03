@@ -21,14 +21,13 @@
     market: ['Покажи решения для склада', 'Какие стенды помогут снизить расходы?', 'Подбери решения по моему запросу'],
     people: ['С кем познакомиться по моей цели?', 'Кто занимается логистикой?', 'Найди кофе на сегодня']
   };
-  const BLOCKS = [['program', 'Программа'], ['market', 'Маркетплейс'], ['people', 'Участники']];
+  const BLOCKS = [['program', 'Программа'], ['market', 'КипяТОЛК'], ['people', 'Участники']];
   const NOW_ABS = PU.abs(F.PATH_NOW.day, F.PATH_NOW.time);
   const mParam = (key, day, time) => 'm_' + key + '_' + day.replace('.', '') + '_' + time.replace(':', '');   /* адрес D2 менторской записи, как в D.js */
   const surname = name => String(name).split(' ').slice(-1)[0];
 
   function domainTitle(code) {
-    const d = ((F.TAXO && F.TAXO.DOMAINS) || []).find(x => x.code === code);
-    return d ? d.title : code;
+    return (F.dict && F.dict.get('TASKS', code)) ? F.dict.name('TASKS', code) : (code || '');
   }
 
   /* окна менторов: FIX.mentorSlots, без занятых, прошедших и жёстких пересечений с записями.
@@ -68,7 +67,7 @@
         btns: busy.map(x => winBtn(x, ', пересекается')).concat([{ label: 'Менторские', go: 'D1' }]) };
     }
     return { role: 'ai', mode: 'Планировщик пути',
-      text: 'Под ваш запрос «' + (ME.requestTask || 'Масштабирование') + '» подойдут окна без пересечений с вашим путём: ' + free.map(winName).join('; ') + '.' + busyTxt + ' Выберите окно: запись создаётся только после подтверждения.',
+      text: 'Под ваш запрос «' + ((F.PS && F.PS.requestTask) ? F.PS.goalTitle(F.PS.requestTask) : 'не задан') + '» подойдут окна без пересечений с вашим путём: ' + free.map(winName).join('; ') + '.' + busyTxt + ' Выберите окно: запись создаётся только после подтверждения.',
       btns: free.map(x => winBtn(x)) };
   }
 
@@ -96,32 +95,44 @@
     return { role: 'ai', mode: 'Секретарь', text, sessions: near.map(x => ({ id: x.s.id, walk: x.walk })), btns };
   }
 
-  /* подбор решений по задаче каталога: ключевые слова запроса → задача → стенды (без отказов) */
+  /* подбор решений по задаче словаря v4: ключевые слова запроса → задачи → стенды (без отказов) */
   const CLUSTER_KEYS = [
-    [['расход', 'налог', 'энерг'], ['Снижение расходов']],
-    [['лизинг', 'финанс', 'капитал', 'кредит', 'факторинг'], ['Финансирование']],
-    [['персонал', 'команд', 'найм', 'вакан'], ['Эффективная команда']],
-    [['клиент', 'продаж', 'обращен', 'воронк'], ['Рост продаж', 'Больше обращений клиентов']],
-    [['масштаб', 'регион', 'доставк'], ['Масштабирование']],
-    [['искусствен', 'автоматиз'], ['Внедрение ИИ']],
-    [['здоров', 'медицин'], ['Здоровье']]
+    [['расход', 'налог', 'энерг'], ['cut_costs', 'energy']],
+    [['лизинг', 'финанс', 'капитал', 'кредит', 'факторинг', 'инвест'], ['raise_money', 'exit_deal']],
+    [['персонал', 'команд', 'найм', 'вакан'], ['hire_team']],
+    [['клиент', 'продаж', 'обращен', 'воронк'], ['sales']],
+    [['масштаб', 'регион', 'доставк'], ['scale', 'new_markets']],
+    [['искусствен', 'автоматиз', 'ии '], ['ai']],
+    [['здоров', 'медицин', 'энергия'], ['energy']],
+    [['сделк', 'продаж бизнес', 'выход'], ['exit_deal']],
+    [['стратег', 'личн'], ['strategy']],
+    [['доход'], ['income']],
+    [['партнёр', 'партнер'], ['partners']],
+    [['управлен'], ['manage']],
+    [['запуск', 'новый продукт', 'новое'], ['launch']],
+    [['дети', 'преемник'], ['kids']],
+    [['отношен'], ['relations']],
+    [['отдых', 'впечатлен', 'досуг'], ['leisure']],
+    [['2027', 'тренд', 'прогноз'], ['outlook_2027']]
   ];
+  const taskHit = (e, tasks) => (e.tasks || []).some(t => tasks.indexOf(t) >= 0);
   function solutionAnswer(t) {
     const has = (...k) => k.some(x => t.indexOf(x) >= 0);
-    let clusters = null;
-    CLUSTER_KEYS.forEach(c => { if (!clusters && has.apply(null, c[0])) clusters = c[1]; });
-    if (!clusters && !has('склад') && has('запрос')) clusters = [F.ME.requestTask || 'Масштабирование'];
-    if (clusters) {
-      const picks = F.EXHIBITORS.filter(e => clusters.indexOf(e.cluster) >= 0 && !PU.isDismissed('stand', e.id)).slice(0, 3)
-        .map(e => ({ ex: e.id, reason: { kind: 'overlap', text: (clusters[0] === F.ME.requestTask ? 'ваш запрос: ' : 'общее: ') + (clusters[0] === F.ME.requestTask ? clusters[0] : e.cluster) } }));
+    let tasks = null;
+    CLUSTER_KEYS.forEach(c => { if (!tasks && has.apply(null, c[0])) tasks = c[1]; });
+    const req = F.PS ? F.PS.requestTask : '';
+    if (!tasks && !has('склад') && has('запрос')) tasks = [req || 'scale'];
+    if (tasks) {
+      const picks = F.EXHIBITORS.filter(e => taskHit(e, tasks) && !PU.isDismissed('stand', e.id)).slice(0, 3)
+        .map(e => ({ ex: e.id, reason: { kind: 'overlap', text: (tasks[0] === req ? 'ваш запрос: ' : 'общее: ') + domainTitle(tasks[0]) } }));
       return { role: 'ai', mode: 'Подборщик решений',
-        text: 'По задаче «' + clusters[0] + '» нашёл ' + picks.length + ' ' + plural(picks.length, ['решение', 'решения', 'решений']) + '. Платное размещение помечено «на площадке», остальные подобраны только по задаче.',
-        picks, btns: [{ label: 'Все решения по задаче', go: 'N5' }, { label: 'Маркетплейс', go: 'H1' }] };
+        text: 'По задаче «' + domainTitle(tasks[0]) + '» нашёл ' + picks.length + ' ' + plural(picks.length, ['решение', 'решения', 'решений']) + '. Платное размещение помечено «на площадке», остальные подобраны только по задаче.',
+        picks, btns: [{ label: 'Все решения по задаче', go: 'N5' }, { label: 'КипяТОЛК', go: 'H1' }] };
     }
     const picks = F.PATH_PICKER.picks.filter(p => !PU.isDismissed('stand', p.ex)).slice(0, 3);
     return { role: 'ai', mode: 'Подборщик решений',
-      text: 'Под задачу «' + F.PATH_PICKER.task.replace(/\.$/, '') + '» подобрал решения. Платное размещение помечено «на площадке», неплатные показаны рядом.',
-      picks, btns: [{ label: 'Все пять решений', go: 'N5' }, { label: 'Маркетплейс', go: 'H1' }] };
+      text: 'Под задачу «' + (F.PATH_PICKER.task || 'ваш запрос').replace(/\.$/, '') + '» подобрал решения. Платное размещение помечено «на площадке», неплатные показаны рядом.',
+      picks, btns: [{ label: 'Все пять решений', go: 'N5' }, { label: 'КипяТОЛК', go: 'H1' }] };
   }
 
   /* подбор людей: условия из фразы (отрасль, оборот, цель) разбирает умная строка раздела «Участники» (PPL.parseAsk / runAsk);
@@ -144,7 +155,7 @@
     list = list.slice(0, 3);
     return { role: 'ai', mode: 'Подбор людей',
       text: list.length ? (others ? 'Показываю других: без тех, кто уже в вашем пути или в подборке на главном экране. ' : '') +
-        'По вашей цели «' + domainTitle(ME.mainDomain || 'G2') + '» и запросу «' + (ME.requestTask || 'Масштабирование') + '» подобрал ' + list.length + ' ' + plural(list.length, ['человека', 'человека', 'человек']) + '. Причина показана у каждого; встречу вы предлагаете сами.'
+        'По вашей цели «' + (F.PS ? F.PS.goalTitle(F.PS.main) : '') + '» и запросу «' + ((F.PS && F.PS.requestTask) ? F.PS.goalTitle(F.PS.requestTask) : 'не задан') + '» подобрал ' + list.length + ' ' + plural(list.length, ['человека', 'человека', 'человек']) + '. Причина показана у каждого; встречу вы предлагаете сами.'
         : 'Новых людей без повторов сейчас нет: остальные уже в вашем пути, скрыты или показаны на главном экране. Вернуть скрытых можно кнопкой «Сбросить отказы» в настройках уведомлений.',
       people: list.map(x => x.id), btns: others ? btnsAll : [{ label: 'Люди для знакомства', go: 'N6' }, { label: 'Предметный кофе', go: 'F6' }] };
   }
@@ -321,7 +332,7 @@
       fr: ['FR-AI-02', 'FR-AI-03', 'FR-AI-04', 'FR-AI-05', 'FR-AI-09', 'FR-PATH-14'],
       ac: ['AC-AI-02', 'AC-AI-07', 'AC-AI-08', 'AC-AI-09', 'AC-AI-10', 'AC-PATH-14'],
       what: [
-        'Диалог с историей запросов (вкладка «История» хранит прежние вопросы и текущие) и подсказками по блокам «Программа», «Маркетплейс», «Участники».',
+        'Диалог с историей запросов (вкладка «История» хранит прежние вопросы и текущие) и подсказками по блокам «Программа», «КипяТОЛК», «Участники».',
         'Быстрые ответы-кнопки: «Запиши меня к ментору», затем свободные окна из FIX.mentorSlots («Сб 15:30 · Ковалёв»), лист подтверждения и «Запись создана»: пункт «записано» в «Мой путь», окно занято в D1, запись в D5, ссылка ведёт в D2 этой записи.',
         'Кнопка микрофона (макет голосового ввода): «Слушаю», затем текст, который можно править; подпись «распознавание речи уточняется».',
         'Плашка «ИИ только предлагает, действие совершается кнопкой»; у каждого ответа указан режим и, где есть, источник; вне базы знаний — «передаю организатору».'
@@ -368,7 +379,7 @@
         '<button class="pth-mic" data-act="pth-voice" aria-pressed="false" aria-label="Голосовой ввод">' + icon('mic') + '</button>' +
         '<button class="pth-send" data-act="n1-send-field" aria-label="Отправить">' + icon('send') + '</button></div></div>';
       return '<div class="scr">' +
-        D.head({ back: 'B1', eyebrow: 'ИИ · Ассистент', title: 'Ассистент', sub: 'Программа, Маркетплейс, участники и ваш путь', paren: paren('запрос сам попадёт в нужный режим') }) +
+        D.head({ back: 'B1', eyebrow: 'ИИ · Ассистент', title: 'Ассистент', sub: 'Программа, КипяТОЛК, участники и ваш путь', paren: paren('запрос сам попадёт в нужный режим') }) +
         tabs + '<div class="pth-body">' + body + '<div class="pth-end"></div></div>' + composer + '</div>';
     },
     mount(host, ctx) {
@@ -455,7 +466,7 @@
     st.scroll = 'ai';
     D.closeSheet();
     D.rerender();
-    PU.say('Запись создана: ' + dayShort(day) + ' ' + time + ', ' + m.name, 6000, { label: 'Отменить', act: 'path-remove', id: it.id });
+    PU.say('Запись создана: ' + dayShort(day) + ' ' + time, 6000, { label: 'Отменить', act: 'path-remove', id: it.id });
   });
 
   /* ================= N3 Штурман: варианты дня ================= */
@@ -532,7 +543,7 @@
   }
   function n4Obj(s) {
     const h = F.hall(s.hall);
-    return { id: 'n4_' + s.id, type: F.pathTypeOf ? F.pathTypeOf(s) : 'practice', ref: s.id, title: s.title, reason: PU.leverReason(s.lever),
+    return { id: 'n4_' + s.id, type: F.pathTypeOf ? F.pathTypeOf(s) : 'practice', ref: s.id, title: s.title, reason: (PU.taskReason ? PU.taskReason(s.tasks) : { kind: 'overlap', text: 'общее: программа' }),
       day: s.day, time: s.time, dur: s.dur, hall: s.hall, place: h ? h.name : '' };
   }
   /* до трёх практик: сначала те, что не пересекаются с принятым и записанным в пути (V-03, V-08), затем остальные */
@@ -856,16 +867,20 @@
       PU.syncPhase();
       const ME = F.ME;
       const it = ctx.param ? F.pathItem(ctx.param) : null;
-      const doms = (ME.domains || []).map(c => (c === ME.mainDomain ? domainTitle(c) + ' (главная)' : domainTitle(c)));
-      const rs = it && it.reason && it.reason.kind !== 'self' ? (it.reason.kind === 'onsite' ? '' : PU.whyBody(it.reason.text)) : '';
+      const PS = F.PS || {};
+      const doms = (F.ME.goalsYear || []).map(g => (g.task === PS.main ? PS.goalTitle(g.task) + ' (главная)' : PS.goalTitle(g.task)));
+      const rs = it && it.reason && it.reason.kind !== 'self' ? (it.reason.kind === 'onsite' ? '' : (it.reason.text || '')) : '';
       const one = it ? '<div class="sec-title">Этот пункт</div>' + PU.itemHTML(it, { noMore: true, noAct: true, noConf: true, dayLabel: true }) +
         '<div class="card"><div class="card-title">' + esc(it.paid ? REASON_WHY.paid : (REASON_WHY[it.reason ? it.reason.kind : 'self'] || 'Причина')) + '</div>' +
         '<div class="cap">' + (rs ? esc(rs.charAt(0).toUpperCase() + rs.slice(1)) + '. ' : '') + 'Причина собрана из данных профиля и каталога, а не написана моделью.</div>' +
         (it.paid ? '<div class="cap">Размещение экспонента платное: пункт подписан «на площадке».</div>' : '') + '</div>' : '';
+      const biz = (F.ME.businesses || [])[0] || {};
       const learned = [
-        ['Цель', doms.join('; ') || '—'], ['Запрос на 30–90 дней', ME.request || '—'], ['Отрасль', ME.industry || '—'],
-        ['Хобби', ME.hobby || '—'], ['Чем могу быть полезен', ME.usefulness || '—'],
-        ['Оборот компании', 'учитывается только подбором и виден только вам']
+        ['Задачи года', doms.join('; ') || '—'], ['Запрос на 30–90 дней', PS.justMeet ? 'Просто знакомиться' : (F.ME.taskNow && F.ME.taskNow.text ? F.ME.taskNow.text : '—')],
+        ['Сфера и подотрасль', biz.sub ? F.dict.name('SPHERES', biz.sub) : (biz.sphere ? F.dict.name('SPHERES', biz.sphere) : '—')],
+        ['Спорт', (F.ME.sports || []).map(x => F.dict.name('HOBBIES', x)).join(', ') || '—'],
+        ['Фраза «Могу дать»', F.ME.givePhrase || '—'],
+        ['Масштаб компании', biz.scale ? F.dict.name('SCALE', biz.scale) : 'учитывается только подбором и виден только вам']
       ];
       return '<div class="scr">' +
         D.head({ backHist: true, eyebrow: 'Мой путь', title: 'Почему это в вашем пути', sub: 'Как подбираются пункты, люди и решения', paren: paren('подбор выполняется автоматически') }) +

@@ -1,0 +1,170 @@
+/* ================= компоненты v4 (design/07, раздел 3) =================
+   Карточка выбора, пилюли с «Своё…», строка «зачем», шапка шага, нижняя кнопка,
+   лист фильтров (заготовка волны 3). Только токены темы, цели касания D-58
+   (основное 44 px, чипы/ссылки 40 px), состояния: обычное, нажатое, выбрано,
+   отключено, ошибка, пусто. Подключается после app.css и onboarding.css. */
+
+/* ---------- общий: строка «зачем» ---------- */
+.u4-why {
+  display: flex; align-items: flex-start; gap: 7px; width: 100%; min-height: 40px;
+  padding: 4px 0; background: none; border: 0; text-align: left; cursor: pointer;
+  color: var(--ink-dim); font-size: 13px; line-height: 1.35;
+}
+.u4-why .ic { width: 16px; height: 16px; flex: none; margin-top: 1px; color: var(--accent-text); }
+.u4-why span { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+.u4-why:active { opacity: .7; }
+
+/* ---------- карточка выбора ---------- */
+.u4-cgrid { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.u4-card {
+  position: relative; display: flex; flex-direction: column; align-items: flex-start; gap: 4px;
+  min-height: 96px; padding: 14px 14px 12px; text-align: left; cursor: pointer;
+  background: var(--surface); border: 1.5px solid var(--line);
+  border-radius: var(--raw-radius-card, 20px); color: var(--ink);
+  font-family: var(--font-text); transition: border-color .15s var(--raw-ease-out, ease), background .15s;
+}
+.u4-card:active { transform: scale(.985); }
+.u4-card .u4-card-ic { width: 24px; height: 24px; color: var(--accent-text); margin-bottom: 4px; }
+.u4-card .u4-card-ic .ic, .u4-card-ic svg { width: 24px; height: 24px; }
+.u4-card-t { font-size: 15px; font-weight: 700; line-height: 1.25; }
+.u4-card-s { font-size: 12px; color: var(--ink-dim); line-height: 1.35; }
+.u4-card-ck {
+  position: absolute; top: 10px; right: 10px; width: 22px; height: 22px; border-radius: 50%;
+  border: 1.5px solid var(--line); display: grid; place-items: center; color: transparent;
+  background: var(--surface);
+}
+.u4-card-ck .ic { width: 13px; height: 13px; }
+.u4-card.on { border-color: var(--accent-edge); border-width: 2px; padding: 13px 13px 11px; }
+.u4-card.on .u4-card-ck { background: var(--accent-solid); border-color: var(--accent-solid); color: var(--accent-ink); }
+.u4-card.off { opacity: .55; }
+.u4-card:disabled { opacity: .45; cursor: default; }
+.u4-card:disabled:active { transform: none; }
+.u4-card:focus-visible, .u4-pill:focus-visible, .u4-why:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
+
+/* счётчик «2 из 3» над сеткой */
+.u4-count { font-size: 12.5px; color: var(--ink-dim); margin: 0 0 8px; }
+.u4-count b { color: var(--accent-text); font-weight: 700; }
+
+/* ---------- группа пилюль выбора ---------- */
+.u4-pgroup { margin-bottom: 4px; }
+.u4-pg-head { display: flex; align-items: baseline; justify-content: space-between; gap: 10px; margin: 10px 0 8px; }
+.u4-pg-t { font-size: 14px; font-weight: 700; }
+.u4-pg-n { font-size: 12.5px; color: var(--ink-dim); white-space: nowrap; }
+.u4-pills { display: flex; flex-wrap: wrap; gap: 8px; }
+.u4-pill {
+  display: inline-flex; align-items: center; gap: 7px; min-height: 40px; padding: 0 14px;
+  border-radius: 999px; border: 1px solid var(--line); background: var(--surface);
+  color: var(--ink-dim); font-size: 13.5px; font-weight: 500; cursor: pointer;
+  font-family: var(--font-text); transition: border-color .15s, background .15s;
+}
+.u4-pill .u4-pill-ck { width: 14px; height: 14px; flex: none; color: var(--accent-solid); opacity: 0; }
+.u4-pill .u4-pill-ck .ic { width: 14px; height: 14px; }
+.u4-pill.on {
+  background: color-mix(in srgb, var(--accent-solid) 14%, var(--surface));
+  border-color: var(--accent-edge); color: var(--ink); font-weight: 600;
+}
+.u4-pill.on .u4-pill-ck { opacity: 1; }
+.u4-pill:active { transform: scale(.97); }
+.u4-pill:disabled { opacity: .45; cursor: default; }
+.u4-pill:disabled:active { transform: none; }
+/* «Своё…» и поле своего значения */
+.u4-custom { margin-top: 10px; }
+.u4-custom-btn {
+  display: inline-flex; align-items: center; gap: 6px; min-height: 40px; padding: 0 14px;
+  border-radius: 999px; border: 1px dashed var(--line); background: none; color: var(--ink-dim);
+  font-size: 13.5px; cursor: pointer; font-family: var(--font-text);
+}
+.u4-custom-btn.on { border-style: solid; border-color: var(--accent-edge); color: var(--accent-text); }
+.u4-custom input {
+  width: 100%; min-height: 44px; margin-top: 8px; padding: 0 14px;
+  border: 1px solid var(--line); border-radius: 14px; background: var(--field-bg, var(--surface));
+  color: var(--ink); font-size: 15px; font-family: var(--font-text);
+}
+.u4-custom .u4-custom-hint { font-size: 12px; color: var(--ink-dim); margin-top: 4px; }
+
+/* ---------- шапка шага ---------- */
+.u4-stephead { padding: 4px 20px 12px; flex: none; }
+.u4-stephead-top { display: flex; align-items: center; gap: 12px; }
+.u4-stephead .u4-back {
+  width: 44px; height: 44px; flex: none; display: grid; place-items: center;
+  border: 0; background: none; color: var(--ink); cursor: pointer; border-radius: 50%;
+}
+.u4-stephead .u4-back:active { background: var(--surface-2); }
+.u4-prog { flex: 1; height: 4px; border-radius: 999px; background: var(--surface-2); overflow: hidden; }
+.u4-prog i { display: block; height: 100%; background: var(--accent-solid); border-radius: 999px; transition: width .3s var(--raw-ease-out, ease); }
+.u4-stepmeta { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-top: 10px; }
+.u4-stepno { font-size: 12.5px; color: var(--ink-dim); }
+.u4-skip {
+  min-height: 40px; padding: 0 4px; border: 0; background: none; color: var(--accent-text);
+  font-size: 13.5px; font-weight: 600; cursor: pointer; font-family: var(--font-text);
+}
+.u4-steptitle { font-family: var(--font-display); font-weight: 700; font-size: 30px; line-height: 1.05; letter-spacing: .02em; text-transform: uppercase; margin-top: 8px; }
+.u4-stepsub { font-size: 13.5px; color: var(--ink-dim); margin-top: 6px; line-height: 1.4; }
+
+/* ---------- нижняя кнопка шага ---------- */
+.u4-foot {
+  margin-top: auto; position: sticky; bottom: 0; z-index: 3;
+  background: var(--bg); border-top: 1px solid var(--line);
+  padding: 10px 20px calc(14px + var(--sab, 0px));
+  display: flex; flex-direction: column; gap: 8px; flex: none;
+}
+.u4-foot-row { display: flex; align-items: center; gap: 12px; }
+.u4-foot-back {
+  min-height: 44px; padding: 0 16px; border: 1px solid var(--line); border-radius: 999px;
+  background: var(--surface); color: var(--ink); font-size: 14px; font-weight: 600;
+  cursor: pointer; font-family: var(--font-text); flex: none;
+}
+.u4-foot-back:active { background: var(--surface-2); }
+.u4-foot .btn { min-height: 48px; }
+.u4-foot-hint { font-size: 12.5px; color: var(--ink-dim); line-height: 1.4; text-align: center; }
+.u4-foot-hint b { color: var(--accent-text); }
+.u4-foot .btn[aria-disabled="true"] { opacity: .55; }
+
+/* ---------- лист «Как мы используем эти данные» ---------- */
+.u4-whysheet .sheet-title { margin-bottom: 4px; }
+.u4-whyrows { display: flex; flex-direction: column; gap: 0; margin: 8px 0 14px; }
+.u4-whyrow { display: flex; gap: 12px; padding: 10px 0; border-bottom: 1px solid var(--line); }
+.u4-whyrow:last-child { border-bottom: 0; }
+.u4-whyrow .k { flex: none; width: 92px; font-size: 12px; color: var(--ink-dim); padding-top: 2px; }
+.u4-whyrow .v { flex: 1; font-size: 13.5px; line-height: 1.45; }
+.u4-whylead { font-size: 15px; font-weight: 700; margin-bottom: 2px; }
+.u4-whysub { font-size: 12.5px; color: var(--ink-dim); margin-bottom: 10px; }
+
+/* ---------- лист фильтров (заготовка волны 3) ---------- */
+.u4-fsheet .sheet { max-height: 85%; display: flex; flex-direction: column; }
+.u4-fsheet-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding-right: 8px; }
+.u4-fsheet-chips { display: flex; flex-wrap: wrap; gap: 8px; padding: 10px 0; }
+.u4-fsheet-chips:empty { display: none; }
+.u4-fsheet-body { overflow-y: auto; flex: 1; min-height: 0; padding-bottom: 8px; }
+.u4-fsheet-foot {
+  display: flex; align-items: center; justify-content: space-between; gap: 12px;
+  padding-top: 10px; border-top: 1px solid var(--line); flex: none;
+}
+.u4-fsheet-reset {
+  min-height: 44px; padding: 0 8px; border: 0; background: none; color: var(--accent-text);
+  font-size: 14px; font-weight: 600; cursor: pointer; font-family: var(--font-text);
+}
+.u4-fsheet-apply { min-height: 48px; padding: 0 22px; }
+
+/* ---------- пустое состояние компонента ---------- */
+.u4-empty { padding: 18px 16px; border: 1.5px dashed var(--line); border-radius: var(--raw-radius-card, 20px); text-align: center; }
+.u4-empty .t { font-size: 14px; font-weight: 700; }
+.u4-empty .s { font-size: 12.5px; color: var(--ink-dim); margin-top: 4px; }
+
+/* ---------- состояние ошибки у поля ---------- */
+.u4-err { font-size: 12.5px; font-weight: 600; color: var(--err); margin-top: 4px; }
+.u4-field-err { border-color: var(--err) !important; }
+
+@media (max-width: 360px) {
+  .u4-cgrid { grid-template-columns: 1fr; }
+  .u4-card { min-height: 84px; }
+}
+
+/* ---------- лист фильтров, волна 3 ---------- */
+.u4-pill-note { margin-left: 6px; font-size: 11px; font-style: normal; color: var(--ink-dim); opacity: .85; }
+/* внутри листа прокручивается только тело, шапка с применёнными чипами и подвал закреплены */
+.sheet:has(> .u4-fsheet) { display: flex; flex-direction: column; overflow: hidden; }
+.sheet > .u4-fsheet { display: flex; flex-direction: column; flex: 1; min-height: 0; }
+/* страница C2 — тот же лист без .sheet-обёртки: подвал липнет к низу экрана */
+.prg-fpage .u4-fsheet { display: flex; flex-direction: column; }
+.prg-fpage .u4-fsheet-foot { position: sticky; bottom: 0; background: var(--bg); padding-bottom: 10px; }

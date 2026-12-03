@@ -106,16 +106,20 @@
   const dayItems = day => F.pathItems(day).filter(visible);
   Object.assign(PU, { stat, visible, dayItems });
 
+  /* словарь v4: задачи и метки сессий хранятся id, показываем название */
+  const dictNm = (kind, id) => (F.dict ? F.dict.name(kind, id) : id);
+  const taskNm = id => dictNm('TASKS', id);
+  const labelNm = id => dictNm('LABELS', id);
   /* ---------- подписи ---------- */
   const GRP = { session: 'sess', practice: 'sess', mentor: 'meet', person: 'meet', buyer: 'meet',
     stand: 'expo', kipatalk: 'expo', networking: 'leis', leisure: 'leis', task: 'task' };
   const KIND = { session: 'Сессия', practice: 'Практика', leisure: 'Досуг', networking: 'Нетворкинг',
-    mentor: 'Менторская встреча', kipatalk: 'КипяTALK', stand: 'Стенд', person: 'Знакомство', buyer: 'Покупатель', task: 'Дело' };
+    mentor: 'Менторская встреча', kipatalk: 'КипяТОЛК', stand: 'Стенд', person: 'Знакомство', buyer: 'Покупатель', task: 'Дело' };
   const STATUS = { suggested: 'предложено', accepted: 'принято', booked: 'записано', done: 'состоялось', skipped: 'пропущено', replaced: 'заменено' };
   function kindOf(x) {
     const s = (x.type === 'session' || x.type === 'practice' || x.type === 'leisure') ? F.session(x.ref) : null;
     if (s && (x.type === 'session' || x.type === 'practice')) return s.format;
-    if (s && x.type === 'leisure') return 'Досуг' + (s.label ? ' · ' + s.label : '');
+    if (s && x.type === 'leisure') return 'Досуг' + (s.label ? ' · ' + labelNm(s.label) : '');
     if (x.type === 'networking') return /^fp/.test(x.ref) ? 'Встреча участников' : 'Нетворкинг';
     return KIND[x.type] || 'Пункт';
   }
@@ -432,7 +436,7 @@
       '<button class="pth-send" data-act="pth-ai-send" aria-label="Отправить запрос">' + icon('send') + '</button>' +
       '</div>' +
       '<div class="pth-ai-quick">' +
-      [['Что рядом через час?', 'Программа'], ['Подбери решения по моему запросу', 'Маркетплейс'], ['С кем мне познакомиться по моим целям?', 'Участники']].map(q =>
+      [['Что рядом через час?', 'Программа'], ['Подбери решения по моему запросу', 'КипяТОЛК'], ['С кем мне познакомиться по моим задачам?', 'Участники']].map(q =>
         '<button class="chip" data-act="pth-ai-ask" data-q="' + esc(q[0]) + '">' + q[1] + '</button>').join('') +
       '</div>' +
       '<div class="pth-ai-cap"><span id="pth-ai-note">ИИ только предлагает, действие совершается кнопкой</span>' +
@@ -688,7 +692,7 @@
   function solutionsHTML() {
     const list = solutionsList(B1_SOL, true);
     return '<div class="sec-title">Решения для вашего запроса<button class="more" data-go="N5">Все</button></div>' +
-      '<div class="pth-tagrow"><span class="cap">Решения для роста бизнеса · ваш запрос: ' + esc(F.ME.requestTask || 'Масштабирование') + '</span></div>' +
+      '<div class="pth-tagrow"><span class="cap">Решения для роста бизнеса · ваш запрос: ' + esc(F.PS && F.PS.requestTask ? taskNm(F.PS.requestTask) : 'Масштабирование') + '</span></div>' +
       (list.length ? list.map(s => {
         const ex = F.exhibitor(s.ex);
         const item = s.itemId ? F.pathItem(s.itemId) : null;
@@ -752,6 +756,95 @@
       '<div class="cap pth-note">«Состоялось» ставится по отметке прихода или вручную. Итоги встреч, стендов и договорённостей собраны в «Моих итогах».</div>';
   }
 
+  /* ---------- B1c: строка поиска, «Могу помочь», «Изучить», «Мои записи» ---------- */
+  function searchRowHTML() {
+    return '<div class="pth-search-row"><button class="card interactive pth-search" data-go="Z2">' + icon('search') +
+      '<span class="grow">Люди, компании, сессии, стенды</span>' + icon('chevR') + '</button>' +
+      (D.assistBtn ? D.assistBtn() : '') + '</div>';
+  }
+  /* «Могу помочь»: до help.max_suggestions запросов по path.help (DEV_05 3.5) */
+  function helpPosts() {
+    const L = LG();
+    if (!L.path || !L.path.help || !L.profileOf) { return []; }
+    try {
+      const prof = L.profileOf('me');
+      const reqs = F.FEED_REQUESTS || [];
+      const authors = reqs.map(r => r.authorId || (r.author && r.author.ref)).filter(Boolean);
+      const circleOk = D.circle ? D.circle.predicate(authors) : () => true;
+      const ctx = { now: planNow(), dismissed: (F.ME && F.ME.help && F.ME.help.dismissed) || [],
+        circleOk: circleOk,
+        allowsShow: id => { const p = F.PEOPLE[id]; return !(p && p.discoverable === false); } };
+      return L.path.help(prof, F.FEED_REQUESTS || [], ctx) || [];
+    } catch (e) { return []; }
+  }
+  function helpHTML() {
+    const list = helpPosts();
+    if (!list.length) { return ''; }
+    return '<div class="sec-title">Могу помочь<button class="more" data-go="R1">Лента</button></div>' +
+      list.map(p => {
+        const who = p.authorId || (p.author && p.author.ref) || '';
+        const a = who && F.PEOPLE[who];
+        const nm = a ? (a.name || '') : '';
+        const co = a && a.company ? ' · ' + a.company : '';
+        const why = p.reason && p.reason.text ? '<span class="pth-it-why">' + esc(p.reason.text) + '</span>' : '';
+        return '<div class="card pth-help"><div class="r-title">' + esc(nm + co) + '</div>' +
+          '<div class="r-sub">' + esc(cut(p.text || '', 150)) + '</div>' + why +
+          '<div class="pth-now-act">' +
+          '<button class="btn btn-primary btn-sm" data-act="pth-hgo" data-id="' + esc(p.id) + '" data-who="' + esc(who) + '">Откликнуться</button>' +
+          '<button class="btn btn-ghost btn-sm" data-act="pth-hno" data-id="' + esc(p.id) + '">Не мой запрос</button></div></div>';
+      }).join('');
+  }
+  /* «Изучить»: единственное место «Мой список» — состояние H3, действия mk-study общие с H.js */
+  function studyState() {
+    const s = D.st('H3');
+    if (!s.list) { s.list = (F.STAND_ROUTE || []).map(r => r.ex); s.status = {}; s.notes = {}; }
+    return s;
+  }
+  function studyHTML() {
+    const s = studyState(), ids = (s.list || []).slice(0, 4);
+    if (!ids.length) { return ''; }
+    const rows = ids.map(id => {
+      const e = F.exhibitor(id); if (!e) { return ''; }
+      const on = s.list.indexOf(id) >= 0;
+      return '<div class="row"><div class="grow"><div class="r-title">' + esc(e.name) + '</div>' +
+        '<div class="r-sub">' + esc(cut(e.what || e.desc || e.tagline || '', 90)) + '</div></div>' +
+        '<button class="btn btn-ghost btn-sm' + (on ? ' is-on' : '') + '" data-act="mk-study" data-arg="' + esc(id) + '">' +
+        (on ? icon('check') + 'В списке' : 'Изучить') + '</button></div>';
+    }).join('');
+    return '<div class="sec-title">Изучить<button class="more" data-go="H3">Все</button></div>' +
+      '<div class="card" style="padding:2px 16px"><div class="list">' + rows + '</div></div>';
+  }
+  /* «Мои записи»: до трёх ближайших записей (сессии + менторские), «Все» → D5 */
+  function bookingsHTML() {
+    const ids = D.prog.bookedList();
+    const rows = [];
+    ids.forEach(id => { const s = F.session(id); if (s) { rows.push({ t: abs(s.day, s.time), day: s.day, time: s.time, title: s.title, go: 'C3/' + s.id }); } });
+    F.PATH_ITEMS.filter(it => it.type === 'mentor' && it.status === 'booked').forEach(it => {
+      rows.push({ t: abs(it.day, it.time), day: it.day, time: it.time, title: it.title, go: 'D5' });
+    });
+    rows.sort((a, b2) => a.t - b2.t);
+    const now = planNow();
+    const up = rows.filter(r => r.t >= now);
+    const show = (up.length ? up : rows).slice(0, 3);
+    if (!show.length) { return ''; }
+    return '<div class="sec-title">Мои записи<button class="more" data-go="D5">Все</button></div>' +
+      '<div class="card" style="padding:2px 16px"><div class="list">' + show.map(r =>
+        '<button class="row clickable" data-go="' + r.go + '"><span class="pth-mini-t">' + esc(r.time) + '</span><div class="grow">' +
+        '<div class="r-title">' + esc(fixTitle(r.title)) + '</div><div class="r-sub">' + esc(r.day) + ' · ' + esc(r.time) + '</div></div>' + icon('chevR') + '</button>').join('') +
+      '</div></div>';
+  }
+  D.action('pth-upg', el => { if (D.upgradeSheet) { D.upgradeSheet(el.dataset.sid); } });
+  D.action('pth-hno', el => {
+    const ME = F.ME; ME.help = ME.help || {}; ME.help.dismissed = ME.help.dismissed || [];
+    if (ME.help.dismissed.indexOf(el.dataset.id) < 0) { ME.help.dismissed.push(el.dataset.id); }
+    PU.say('Запрос скрыт', 2000);
+    D.rerender();
+  });
+  D.action('pth-hgo', el => {
+    PS.helpCtx = { post: el.dataset.id, who: el.dataset.who };
+    location.hash = '#/F3/' + (el.dataset.who || 'p05');
+  });
+
   D.register('B1', {
     tab: 'B1',
     meta: {
@@ -778,6 +871,7 @@
       const ph = ctx.param === 'pre' ? 'pre' : ctx.param === 'after' ? 'after' : 'event';
       PS.phase = ph; PS.curHash = location.hash;
       if (F.pathSyncProgram) F.pathSyncProgram();
+      syncPlanItems();
       const ME = F.ME, v = F.pathVersion(PS.version);
       let head, body;
       if (ph === 'pre') {
@@ -799,7 +893,8 @@
           sub: esc(ME.company) + ' · ' + tariffTag(ME.tariff) + ' ' + tag('Зима 2027', 'accent'),
           paren: paren('впереди ' + todayN + ' ' + plural(todayN, ['пункт', 'пункта', 'пунктов']) + ', версия «' + v.name + '»'), topo: 1 });
         USED = {};
-        body = aiLineHTML() + verRowHTML() + nowHTML() + confBannerHTML(F.PATH_NOW.day) + planHTML() + tasksHTML() +
+        body = searchRowHTML() + aiLineHTML() + verRowHTML() + '<div class="sec-title">Сейчас и дальше</div>' + nowHTML() + confBannerHTML(F.PATH_NOW.day) +
+          helpHTML() + studyHTML() + bookingsHTML() + planHTML() + tasksHTML() +
           peopleHTML() + solutionsHTML() + altsHTML() + footBtnsHTML();
       }
       return '<div class="scr">' + head + '<div class="pth-body">' + body + '<div class="pth-end"></div></div></div>';
@@ -918,7 +1013,7 @@
   });
 
   /* ================= B4 «Таймлайн дня» ================= */
-  const LEGEND = [['sess', 'Сессии и практики'], ['meet', 'Встречи'], ['expo', 'Стенды и КипяTALK'], ['leis', 'Нетворкинг и досуг'], ['task', 'Дела']];
+  const LEGEND = [['sess', 'Сессии и практики'], ['meet', 'Встречи'], ['expo', 'Стенды и КипяТОЛК'], ['leis', 'Нетворкинг и досуг'], ['task', 'Дела']];
 
   function transitHTML(prev, cur) {
     const t = transit(prev, cur);
@@ -933,6 +1028,271 @@
       t.walk + ' ' + plural(t.walk, ['минута', 'минуты', 'минут']) + ' пешком</span></div></div>';
   }
 
+  /* ---------- мост path.plan ↔ PATH_ITEMS (W3-B): вид B1/B4/B5 строится планировщиком ----------
+     PATH_ITEMS остаётся хранилищем состояния: accepted/booked/done → opts.confirmed (pinned),
+     skipped/replaced → opts.removed; «Подтвердить день» пишет accepted, «Убрать» — skipped,
+     возврат убранного убирает авто-запись pi_<сессия> или возвращает suggested. */
+  const LG = () => F.logic || {};
+  const planNow = () => PS.phase === 'pre' ? 0 : PS.phase === 'after' ? 99999 : NOW_ABS;
+  const VER_VARIANT = { pv01: 'max_biz', pv02: 'leisure', pv03: 'balance' };
+  const variantOf = vid => { const v = F.pathVersion(vid); return (v && v.variant) || VER_VARIANT[vid] || 'balance'; };
+  const planVariant = () => variantOf(PS.version);
+  const KIND_OF_TYPE = { session: 'session', practice: 'workshop', leisure: 'session', networking: 'session',
+    mentor: 'mentor', stand: 'stand', kipatalk: 'stand', person: 'meeting', buyer: 'meeting', task: 'meeting' };
+  const TYPE_OF_KIND = { session: 'session', workshop: 'practice', mentor: 'mentor', stand: 'stand', meeting: 'person', leisure: 'leisure' };
+  const isSessType = t => t === 'session' || t === 'practice' || t === 'leisure' || t === 'networking';
+  const sessOf = it => isSessType(it && it.type) ? F.session(it.ref) : null;
+  const isAutoItem = it => /^pi_.+/.test(it.id);
+  /* PATH_ITEM → Item планировщика (opts.confirmed) */
+  function pathItemToPlan(it) {
+    const s = sessOf(it), st = it.status === 'replaced' ? 'skipped' : it.status;
+    const start = abs(it.day, it.time), end = start + (it.dur || 0);
+    const o = { id: 'pi_' + it.ref, kind: KIND_OF_TYPE[it.type] || 'session', day: it.day, start: start, end: end,
+      hall: it.hall, title: it.title, state: st === 'done' ? 'done' : 'confirmed',
+      byUser: it.source === 'self' || it.source === 'feed',
+      label: s && s.label || 'biz', format: s && s.format, tasks: s && s.tasks };
+    if (s) { o.sessionId = it.ref; } else { o.refId = it.ref; }
+    return o;
+  }
+  function planOpts(variant) {
+    const confirmed = [], removed = [];
+    F.PATH_ITEMS.forEach(it => {
+      const st = it.status;
+      if (st === 'accepted' || st === 'booked' || st === 'done') { confirmed.push(pathItemToPlan(it)); }
+      else if (st === 'skipped' || st === 'replaced') { if (it.ref && removed.indexOf(it.ref) < 0) { removed.push(it.ref); } }
+    });
+    Object.keys(F.PATH_DISMISSED || {}).forEach(k => { const ref = k.split(':')[1]; if (ref && removed.indexOf(ref) < 0) { removed.push(ref); } });
+    return { variant: variant || planVariant(), now: planNow(), days: DAYS.slice(), confirmed: confirmed, removed: removed,
+      showOtherTickets: !!(F.ME && F.ME.showOtherTickets) };
+  }
+  function buildPlan(variant) {
+    const L = LG();
+    if (!L.path || !L.path.plan || !L.profileOf) { return null; }
+    /* сигнатура PATH_ITEMS/DISMISSED: записи меняются и вне действий B (запись к ментору в N1, «+ Путь»), кэш не должен их не замечать */
+    const sig = (F.PATH_ITEMS || []).map(it => it.id + ':' + it.status).join(',') + '|' + Object.keys(F.PATH_DISMISSED || {}).join(',');
+    const key = (variant || planVariant()) + '|' + PS.phase + '|' + (PS.rebuilds || 0) + '|' + (PS._pv || 0) + '|' + (F.ME && F.ME.showOtherTickets ? 1 : 0) + '|' + sig;
+    if (PS._planKey === key && PS._plan) { return PS._plan; }
+    try {
+      PS._plan = L.path.plan(L.profileOf('me'), planOpts(variant));
+      PS._planKey = key;
+      return PS._plan;
+    } catch (e) { return null; }
+  }
+  const touchPlan = () => { PS._pv = (PS._pv || 0) + 1; };
+  /* запись PATH_ITEMS по пункту плана: найти по ref или создать предложенный (id pi_<сессия>) */
+  function pathItemFor(pi) {
+    const ref = pi.sessionId || pi.refId;
+    let it = F.PATH_ITEMS.filter(x => x.ref === ref && x.status !== 'replaced')[0];
+    if (it) { return it; }
+    const dayIdx = Math.max(0, Math.min(DAYS.length - 1, Math.floor(pi.start / 1440)));
+    const mins = pi.start - dayIdx * 1440;
+    const hh = String(Math.floor(mins / 60)).padStart(2, '0'), mi = String(mins % 60).padStart(2, '0');
+    const s = pi.sessionId ? F.session(pi.sessionId) : null, h = s && F.hall(s.hall);
+    it = { id: pi.id, type: TYPE_OF_KIND[pi.kind] || 'session', ref: ref, day: DAYS[dayIdx], time: hh + ':' + mi,
+      dur: Math.max(5, pi.end - pi.start), hall: pi.hall || (s && s.hall), place: pi.place || (h && h.name) || '',
+      title: pi.title || (s && s.title) || '', reason: { kind: 'goal', text: (pi.reason && pi.reason.text) || '' },
+      source: 'ai', status: 'suggested' };
+    F.PATH_ITEMS.push(it); PS.orig[it.id] = 'suggested';
+    return it;
+  }
+  function setPathStatus(pi, status) { const it = pathItemFor(pi); it.status = status; it.vh = undefined; touchPlan(); return it; }
+  /* синхронизация авто-предложенных пунктов с текущим планом (только id pi_<сессия>; фикстурные не трогаем) */
+  function syncPlanItems() {
+    const plan = buildPlan(); if (!plan || !plan.items) { return; }
+    const keep = {};
+    plan.items.forEach(pi => {
+      const ref = pi.sessionId || pi.refId;
+      if (ref && (pi.state === 'proposed' || pi.state === 'confirmed' || pi.state === 'conflict' || pi.state === 'done')) { keep[ref] = 1; }
+    });
+    for (let i = F.PATH_ITEMS.length - 1; i >= 0; i--) {
+      const it = F.PATH_ITEMS[i];
+      if (isAutoItem(it) && it.status === 'suggested' && !(it.ref in keep)) { F.PATH_ITEMS.splice(i, 1); touchPlan(); }
+    }
+    plan.items.forEach(pi => {
+      if (pi.state === 'proposed' && (pi.sessionId || pi.refId)) {
+        const ref = pi.sessionId || pi.refId;
+        if (!F.PATH_ITEMS.some(x => x.ref === ref && x.status !== 'replaced')) { pathItemFor(pi); }
+      }
+    });
+  }
+  function planItemById(plan, id) {
+    const all = (plan && plan.items) || [];
+    for (let i = 0; i < all.length; i++) { if (all[i].id === id) { return all[i]; } }
+    return null;
+  }
+  function confirmPlanDay(plan, day) {
+    const L = LG();
+    if (!L.path || !L.path.confirmDay) { return; }
+    let r = null;
+    try { r = L.path.confirmDay(plan, day, {}); } catch (e) { r = null; }
+    if (!r || !r.ok) { PU.say('День нельзя подтвердить целиком: есть конфликты — решите их в «Конфликтах»', 3200, { label: 'Конфликты', go: 'B7' }); return; }
+    (r.confirmed || []).forEach(id => { const pi = planItemById(plan, id); if (pi) { setPathStatus(pi, 'accepted'); } });
+    logEv('confirm', 'День ' + day + ' подтверждён');
+    PU.say('День ' + day + ' подтверждён: ' + (r.confirmed || []).length + ' ' + plural((r.confirmed || []).length, ['пункт', 'пункта', 'пунктов']) + ' зафиксировано', 2800);
+    D.rerender();
+  }
+  function restorePlanItem(pi) {
+    const ref = pi.sessionId || pi.refId;
+    /* снять и «не предлагать», если отказ ставился при убирании */
+    Object.keys(F.PATH_DISMISSED || {}).forEach(k => { if (k.split(':')[1] === ref) { delete F.PATH_DISMISSED[k]; } });
+    /* вернуть все записи ref из skipped/replaced: авто-записи pi_<сессия> удаляем,
+       фикстурные (в т.ч. «заменённые») возвращаем в suggested — иначе replaced держит ref в removed навсегда */
+    const its = F.PATH_ITEMS.filter(x => x.ref === ref && (x.status === 'skipped' || x.status === 'replaced'));
+    its.forEach(x => {
+      if (isAutoItem(x)) { F.PATH_ITEMS.splice(F.PATH_ITEMS.indexOf(x), 1); }
+      else { x.status = 'suggested'; x.vh = undefined; }
+    });
+    touchPlan(); logEv('restore', 'Пункт возвращён: ' + (pi.title || ref));
+    D.rerender();
+  }
+  /* имя метки из словаря (LABELS), защитно */
+  function lblNm(id) {
+    const L = F.DICT && F.DICT.LABELS || F.LABELS || [];
+    const arr = Array.isArray(L) ? L : Object.keys(L).map(k => L[k]);
+    const e = arr.filter(x => x && (x.id === id || x[0] === id))[0];
+    return e ? (e.name || e[1] || id) : id;
+  }
+  /* оплачено ли «на площадке»: экспонент платного тарифа */
+  function planPaid(pi) {
+    const s = pi.sessionId && F.session(pi.sessionId);
+    if (!s) { return false; }
+    if (s.paid) { return true; }
+    const ex = s.ex && F.exhibitor(s.ex);
+    return !!(ex && typeof isPaid === 'function' && isPaid(ex.id));
+  }
+  /* статистика варианта по плану: сессии/встречи/стенды/досуг + доля «на площадке» */
+  function variantStats(vid) {
+    const p = buildPlan(variantOf(vid));
+    const s = { sessions: 0, meetings: 0, stands: 0, leisure: 0, total: 0, paid: 0, paidShare: 0 };
+    if (!p || !p.items) { return s; }
+    p.items.forEach(pi => {
+      if (pi.state === 'removed' || pi.state === 'skipped') { return; }
+      s.total++;
+      if (planPaid(pi)) { s.paid++; }
+      if (pi.kind === 'session' || pi.kind === 'workshop') { s.sessions++; }
+      else if (pi.kind === 'mentor' || pi.kind === 'meeting') { s.meetings++; }
+      else if (pi.kind === 'stand') { s.stands++; }
+      else { s.leisure++; }
+    });
+    s.paidShare = s.total ? Math.round(s.paid * 100 / s.total) : 0;
+    return s;
+  }
+  /* разница составов двух вариантов по плану (для листа применения версии) */
+  function planVariantDiff(vidA, vidB) {
+    const L = LG();
+    if (!L.path || !L.path.plan || !L.path.diff) { return { add: [], del: [] }; }
+    try {
+      const o = planOpts(vidA), pA = L.path.plan(L.profileOf('me'), o);
+      const o2 = planOpts(vidB); o2.variant = vidB;
+      const pB = L.path.plan(L.profileOf('me'), o2);
+      const d = L.path.diff(pA, pB);
+      return { add: (d.added || []).map(x => x.title || x.id), del: (d.removed || []).map(x => x.title || x.id) };
+    } catch (e) { return { add: [], del: [] }; }
+  }
+  Object.assign(PU, { buildPlan, planOpts, variantOf, variantStats, planVariantDiff, confirmPlanDay, restorePlanItem, setPathStatus, pathItemFor, lblNm, syncPlanItems });
+
+  /* ---------- B4: карточка пункта плана ---------- */
+  const absTime = m => { const d = Math.floor(m / 1440), r = m - d * 1440; return fmt(r); };
+  const planLink = pi => {
+    if (pi.sessionId) { const s = F.session(pi.sessionId); return s ? 'C3/' + s.id : 'B4'; }
+    return 'B4';
+  };
+  function planItemCard(pi, day) {
+    const s = pi.sessionId ? F.session(pi.sessionId) : null;
+    const start = pi.start, endM = pi.end;
+    const hh = absTime(start), ee = absTime(endM);
+    const place = pi.place || (s && F.hall(s.hall) && F.hall(s.hall).name) || '';
+    const label = pi.label ? lblNm(pi.label) : '';
+    const fm = pi.format ? '<span class="pth-fmt">' + esc(pi.format) + '</span>' : '';
+    const stMap = { proposed: 'предложено', confirmed: 'подтверждено', conflict: 'конфликт', done: 'состоялось' };
+    const stTag = pi.state === 'conflict' ? tag('конфликт', 'warn') : (pi.state === 'confirmed' ? tag('подтверждено', 'ok') : (pi.state === 'done' ? tag('состоялось', 'ok') : ''));
+    const why = pi.reason && pi.reason.text ? '<span class="pth-it-why">' + esc(pi.reason.text) + '</span>' : '';
+    const other = pi.otherTicket ? tag('доступно с билетом ' + esc(pi.availableFor || ''), 'accent') : '';
+    const acts = '<span class="pth-it-act">' +
+      '<button class="btn btn-ghost btn-sm" data-act="pth-pkeep" data-pi="' + esc(pi.id) + '" data-day="' + day + '">Оставить</button>' +
+      '<button class="btn btn-ghost btn-sm" data-act="pth-pdrop" data-pi="' + esc(pi.id) + '" data-day="' + day + '">Убрать</button>' +
+      '<button class="btn btn-ghost btn-sm" data-act="pth-prepl" data-pi="' + esc(pi.id) + '" data-day="' + day + '">Заменить</button></span>';
+    /* data-it для долгого нажатия → B6: только если запись PATH_ITEMS уже есть (без создания при рендере) */
+    const piRef = pi.sessionId || pi.refId;
+    const piIt = piRef ? F.PATH_ITEMS.filter(x => x.ref === piRef && x.status !== 'replaced')[0] : null;
+    return '<div class="pth-it pth-pi s-' + pi.state + '"' + (piIt ? ' data-it="' + esc(piIt.id) + '"' : '') + '>' +
+      '<button class="pth-it-main" data-go="' + planLink(pi) + '">' +
+      '<span class="pth-time">' + hh + '–' + ee + '</span>' +
+      '<span class="pth-it-k"><span class="pth-kind">' + esc(label || 'пункт') + '</span>' + fm + other + stTag + '</span>' +
+      '<span class="pth-it-t">' + esc(fixTitle(pi.title || (s && s.title) || '')) + '</span>' +
+      '<span class="pth-it-s">' + icon('pin') + '<span>' + esc(place) + '</span></span>' + why + '</button>' +
+      '<div class="pth-it-foot"><span class="pth-it-act">' + acts + '</span></div></div>';
+  }
+  function gapRowHTML(g, day) {
+    const from = absTime(g.from), to = absTime(g.to);
+    return '<div class="pth-gap"><span class="pth-gap-t">Свободно ' + from + '–' + to + ' · ' + g.min + ' ' + plural(g.min, ['минута', 'минуты', 'минут']) + '</span>' +
+      '<span class="pth-gap-a"><button class="btn btn-ghost btn-sm" data-act="pth-gapnow" data-day="' + day + '">Свободен сейчас</button>' +
+      '<button class="btn btn-ghost btn-sm" data-go="F1">Свободны рядом</button></span></div>';
+  }
+  function balanceHTML(bal) {
+    if (!bal) { return ''; }
+    const parts = Object.keys(bal).filter(k => bal[k] > 0).map(k => lblNm(k) + ' ' + bal[k] + ' ' + plural(Math.round(bal[k]), ['час', 'часа', 'часов']));
+    if (!parts.length) { return ''; }
+    return '<div class="pth-bal">' + icon('clock') + '<span>Баланс дня: ' + esc(parts.join(' · ')) + '</span></div>';
+  }
+  function planDayHTML(day) {
+    const plan = buildPlan();
+    if (!plan) { return dayHTML(day); }
+    syncPlanItems();
+    const rec = plan.byDay && plan.byDay[day];
+    if (!rec) {
+      return '<div class="card pth-empty"><div class="e-title">День пока пуст</div>' +
+        '<div class="cap">В пути на этот день ничего нет. Добавьте пункты из программы или соберите путь по версии.</div>' +
+        '<div class="pth-now-act"><button class="btn btn-primary btn-sm" data-go="C1">Вся программа</button>' +
+        '<button class="btn btn-ghost btn-sm" data-go="B5">Версии пути</button></div></div>';
+    }
+    const L = LG(), pf = PS.pf || {};
+    const groups = [['morning', 'Утро'], ['main', 'Основная программа'], ['evening', 'Вечер']];
+    let html = '';
+    groups.forEach(g => {
+      let items = (rec[g[0]] || []).filter(pi => pi.state !== 'removed' && pi.state !== 'skipped');
+      if (L.path && L.path.filterItems && (pf.labels || pf.formats)) {
+        try { items = L.path.filterItems(items, { labels: pf.labels || [], formats: pf.formats || [] }); } catch (e) {}
+      }
+      if (!items.length) { return; }
+      html += '<div class="pth-pgroup"><div class="pth-pg-h">' + g[1] + '</div>' +
+        items.slice().sort((a, b) => a.start - b.start).map(pi => planItemCard(pi, day)).join('') + '</div>';
+    });
+    (rec.gaps || []).forEach(g => { html += gapRowHTML(g, day); });
+    html += balanceHTML(rec.balance);
+    /* «С другим билетом»: не больше path.other_ticket_max_share_pct списка дня (план уже ограничил) */
+    const oth = (plan.otherTicket || []).filter(pi => pi.day === day);
+    if (oth.length) {
+      html += '<div class="sec-title pth-oth-t">С другим билетом</div>' +
+        '<div class="cap pth-note">Пункты ниже откроются, если расширить билет.</div>' +
+        oth.map(pi => {
+          const s = pi.sessionId ? F.session(pi.sessionId) : null;
+          return '<div class="pth-it pth-pi oth"><button class="pth-it-main" data-go="' + planLink(pi) + '">' +
+            '<span class="pth-time">' + absTime(pi.start) + '</span>' +
+            '<span class="pth-it-k"><span class="pth-kind">' + esc(pi.label ? lblNm(pi.label) : 'сессия') + '</span>' + tag('доступно с билетом ' + esc(pi.availableFor || ''), 'accent') + '</span>' +
+            '<span class="pth-it-t">' + esc(fixTitle(pi.title || (s && s.title) || '')) + '</span></button>' +
+            '<div class="pth-it-foot"><span class="pth-it-act"><button class="btn btn-ghost btn-sm" data-act="pth-upg" data-sid="' + esc(pi.sessionId || '') + '">Как расширить билет</button></span></div></div>';
+        }).join('');
+    }
+    /* «Убранные» дня с возвратом: только осознанные удаления. Пункты, скрытые текущей версией
+       (applyVersion помечает их skipped и держит id в PS.vhide), в список не входят — они вернутся
+       при смене версии и не являются «убранными» */
+    const vh = PS.vhide || {};
+    const removed = (plan.items || []).filter(pi => {
+      if (pi.day !== day || pi.state !== 'removed') { return false; }
+      const ref = pi.sessionId || pi.refId;
+      const its = F.PATH_ITEMS.filter(x => x.ref === ref && (x.status === 'skipped' || x.status === 'replaced'));
+      return !its.length || its.some(x => !vh[x.id]);
+    });
+    if (removed.length) {
+      html += '<div class="sec-title">Убранные</div><div class="card" style="padding:2px 16px"><div class="list">' +
+        removed.map(pi => '<div class="row"><div class="grow"><div class="r-title">' + esc(fixTitle(pi.title || '')) + '</div>' +
+          '<div class="r-sub">' + absTime(pi.start) + ' · ' + esc(pi.place || '') + '</div></div>' +
+          '<button class="btn btn-ghost btn-sm" data-act="pth-prestore" data-pi="' + esc(pi.id) + '">Вернуть</button></div>').join('') +
+        '</div></div>';
+    }
+    return '<div class="pth-tl">' + html + '</div>';
+  }
   function dayEntries(day) {
     const items = dayItems(day), used = {}, out = [];
     groups().filter(g => g.day === day).forEach(g => {
@@ -1045,7 +1405,12 @@
         (PS.plan && day === F.PATH_NOW.day && PS.phase === 'event' ? '<button class="tag accent pth-tagbtn" data-go="N3">план Штурмана: ' + esc(PS.plan.title) + '</button>' : '') +
         (cf ? '<button class="tag warn pth-tagbtn" data-go="B7/' + dayKey(day) + '">' + icon('alert') + 'конфликтов: ' + cf + '</button>' : tag('конфликтов нет', 'ok')) + '</div>' +
         '<div class="pth-legend pth-legend-top">' + LEGEND.map(l => '<span class="pth-g-' + l[0] + '"><i class="pth-lg"></i>' + l[1] + '</span>').join('') + '</div>' +
-        dayHTML(day) +
+        '<div class="pth-day-acts">' +
+        '<button class="btn btn-secondary btn-sm" data-act="pth-dayok" data-day="' + day + '">' + icon('check') + 'Подтвердить день</button>' +
+        '<button class="btn btn-ghost btn-sm" data-act="pth-filter">' + icon('filter') + 'Фильтр</button>' +
+        '<button class="btn btn-ghost btn-sm' + (F.ME && F.ME.showAttendance ? ' is-on' : '') + '" data-act="pth-attend" role="switch" aria-checked="' + !!(F.ME && F.ME.showAttendance) + '">' +
+        'Показать другим, что вы идёте</button></div>' +
+        planDayHTML(day) +
         '<div class="pth-foot-btns">' +
         '<button class="btn btn-secondary" data-go="B7">' + icon('alert') + 'Конфликты</button>' +
         '<button class="btn btn-secondary" data-go="B8">' + icon('calendar') + 'Дайджест</button></div>' +
@@ -1076,15 +1441,97 @@
     }
   });
 
+  /* действия карточки пункта плана на B4 */
+  const planItemOf = (piId, day) => {
+    const plan = buildPlan();
+    const pi = planItemById(plan, piId);
+    return pi || null;
+  };
+  D.action('pth-pkeep', el => {
+    const pi = planItemOf(el.dataset.pi); if (!pi) { return; }
+    setPathStatus(pi, 'accepted');
+    logEv('keep', 'Пункт оставлен: ' + (pi.title || pi.id));
+    PU.say('Пункт закреплён в пути', 2200);
+    D.rerender();
+  });
+  D.action('pth-pdrop', el => {
+    const pi = planItemOf(el.dataset.pi); if (!pi) { return; }
+    const it = pathItemFor(pi);
+    /* добавленные кнопкой «+ Путь» (pu…) убираются удалением записи — контракт 06 сохраняется */
+    if (F.PATH_ADDED.indexOf(it.id) >= 0 && F.pathRemove) { F.pathRemove(it.id); }
+    else { setPathStatus(pi, 'skipped'); }
+    logEv('drop', 'Пункт убран: ' + (pi.title || pi.id));
+    PU.say('Убрано. В «Убранных» можно вернуть', 2400);
+    D.rerender();
+  });
+  D.action('pth-prepl', el => {
+    const pi = planItemOf(el.dataset.pi); if (!pi) { return; }
+    const it = pathItemFor(pi);
+    location.hash = '#/B6/' + it.id;
+  });
+  D.action('pth-prestore', el => {
+    const pi = planItemOf(el.dataset.pi); if (!pi) { return; }
+    restorePlanItem(pi);
+  });
+  D.action('pth-dayok', el => { const plan = buildPlan(); if (plan) { confirmPlanDay(plan, el.dataset.day); } });
+  D.action('pth-attend', () => {
+    if (!F.ME) { return; }
+    F.ME.showAttendance = !F.ME.showAttendance;
+    PU.say(F.ME.showAttendance ? 'Другие участники увидят, что вы идёте на сессии' : 'Видимость ваших записей выключена', 2400);
+    D.rerender();
+  });
+  D.action('pth-gapnow', () => {
+    sheet('Свободен сейчас', ul([
+      'Эта отметка появится вместе с разделом встреч: вы сможете показать людям, что свободны в это окно.',
+      'Сейчас можно найти людей рядом с этим окном в «Свободны рядом» — там список участников с их занятостью.'
+    ]), null, null, null, 'Понятно');
+  });
+  /* фильтр B4: только скрывает показ, состав пути не меняет */
+  const PF_LABELS = () => (F.DICT && F.DICT.LABELS || F.LABELS || []).map ? [] : [];
+  function pfSections(draft) {
+    const labels = (F.DICT && F.DICT.LABELS) || F.LABELS || [];
+    const larr = Array.isArray(labels) ? labels : Object.keys(labels).map(k => labels[k]);
+    const bf = (LG().path && LG().path.BLOCK_FORMATS) || F.BLOCK_FORMATS || {};
+    const fmts = Array.isArray(bf) ? bf.slice() : Object.keys(bf);
+    return [
+      { id: 'label', title: 'Метка сферы', items: larr.map(x => ({ id: x.id || x[0], label: x.name || x[1] || x.id, on: (draft.labels || []).indexOf(x.id || x[0]) >= 0 })) },
+      { id: 'format', title: 'Формат', items: fmts.map(x => ({ id: x, label: x, on: (draft.formats || []).indexOf(x) >= 0 })) }
+    ];
+  }
+  D.action('pth-filter', () => {
+    PS._pfd = { labels: (PS.pf && PS.pf.labels || []).slice(), formats: (PS.pf && PS.pf.formats || []).slice() };
+    const draft = PS._pfd;
+    UI4.sheet(UI4.filterSheet({
+      title: 'Фильтр пути',
+      applied: (draft.labels || []).map(lblNm).concat(draft.formats || []),
+      sections: pfSections(draft),
+      apply: { label: 'Показать' },
+      reset: { label: 'Сбросить' }
+    }), w => {
+      w._u4fsheet = act => {
+        if (act === 'reset') { PS._pfd = { labels: [], formats: [] }; D.closeSheet(); PS.pf = { labels: [], formats: [] }; D.rerender(); return; }
+        PS.pf = { labels: (PS._pfd.labels || []).slice(), formats: (PS._pfd.formats || []).slice() };
+        D.closeSheet(); D.rerender();
+      };
+      UI4.mount(w, { onFpill: (sec, id, on) => {
+        const key = sec === 'format' ? 'formats' : 'labels';
+        const arr = PS._pfd[key] || (PS._pfd[key] = []);
+        const i = arr.indexOf(id);
+        if (on && i < 0) { arr.push(id); } else if (!on && i >= 0) { arr.splice(i, 1); }
+      } });
+    });
+  });
+
   /* ================= B6 «Заменить пункт» ================= */
   const findAlt = id => F.pathAlt(id) || (PS.gen && PS.gen[id]) || null;
   const genAlt = o => { PS.gen = PS.gen || {}; PS.gen[o.id] = o; return o; };
   const isPractice = s => (F.isPractice ? F.isPractice(s) : s.format === 'Практикум' || s.format === 'Бизнес-разбор');
-  /* причина для сгенерированной альтернативы: цель из профиля, если рычаг сессии входит в узкий домен цели, иначе пересечение */
-  function leverReason(lever) {
-    const doms = (F.TAXO && F.TAXO.DOMAINS) || [];
-    const d = doms.filter(x => (F.ME.domains || []).indexOf(x.code) >= 0 && x.levers.length && x.levers.length < 6 && x.levers.indexOf(lever) >= 0)[0];
-    return d ? { kind: 'goal', text: 'ваша цель: ' + d.title, goal: d.code } : { kind: 'overlap', text: 'общее: ' + lc(lever || 'программа') };
+  /* причина для сгенерированной альтернативы: задача из профиля, если задачи пункта пересекаются с целями года, иначе пересечение */
+  function taskReason(tasks) {
+    const mine = (F.ME.goalsYear || []).map(g => g.task).filter(Boolean);
+    const hit = (tasks || []).find(t => mine.indexOf(t) >= 0);
+    return hit ? { kind: 'goal', text: 'ваша цель: ' + taskNm(hit), goal: hit }
+      : { kind: 'overlap', text: 'общее: ' + lc((tasks || [])[0] ? taskNm(tasks[0]) : 'программа') };
   }
   /* 3–5 альтернатив: сначала данные (replaces), затем подбор по тому же типу и окну; готовое к показу — без повторов и уже добавленных */
   function altsFor(it) {
@@ -1098,15 +1545,15 @@
     const itS = startAbs(it);
     if (it.type === 'session' || it.type === 'practice' || it.type === 'leisure' || it.type === 'networking') {
       F.SESSIONS.filter(s => s.day === it.day && abs(s.day, s.time) + s.dur > NOW_ABS && !tariffClosed({ type: 'session', ref: s.id }) && s.left !== 0)
-        .map(s => ({ s, near: Math.abs(abs(s.day, s.time) - itS), lv: s.lever === 'Рост и рынки' ? 0 : 1 }))
+        .map(s => ({ s, near: Math.abs(abs(s.day, s.time) - itS), lv: (s.tasks || []).some(t => ['sales', 'new_markets', 'scale', 'launch', 'outlook_2027'].indexOf(t) >= 0) ? 0 : 1 }))
         .sort((x, y) => (x.near > 60) - (y.near > 60) || x.lv - y.lv || x.near - y.near)
         .slice(0, 8).forEach(o => {
           const s = o.s, h = F.hall(s.hall);
-          const type = isPractice(s) ? 'practice' : (s.label && s.label !== 'Бизнес' ? 'leisure' : 'session');
-          push(genAlt({ id: 'ga_' + s.id, type, ref: s.id, title: s.title, reason: leverReason(s.lever), day: s.day, time: s.time, dur: s.dur, hall: s.hall, place: h ? h.name : '' }));
+          const type = isPractice(s) ? 'practice' : (s.label && s.label !== 'biz' ? 'leisure' : 'session');
+          push(genAlt({ id: 'ga_' + s.id, type, ref: s.id, title: s.title, reason: taskReason(s.tasks), day: s.day, time: s.time, dur: s.dur, hall: s.hall, place: h ? h.name : '' }));
         });
     } else if (it.type === 'person' || it.type === 'buyer') {
-      (F.PATH_PEOPLE || []).concat(F.PEOPLE.map(p => ({ person: p.id, reason: { kind: 'overlap', text: 'общее: ' + (p.industry || 'отрасль') } }))).forEach(pp => {
+      (F.PATH_PEOPLE || []).concat(F.PEOPLE.map(p => ({ person: p.id, reason: { kind: 'overlap', text: 'общее: ' + lc(p.use || 'знакомство') } }))).forEach(pp => {
         const p = F.person(pp.person); if (!p || p.id === it.ref) return;
         push(genAlt({ id: 'ga_' + p.id, type: 'person', ref: p.id, title: 'Знакомство: ' + p.name + ', ' + p.company, reason: pp.reason,
           day: it.day, time: it.time, dur: Math.min(it.dur || 20, 30), hall: it.hall, place: it.place }));
@@ -1114,7 +1561,7 @@
     } else if (it.type === 'stand' || it.type === 'kipatalk') {
       F.EXHIBITORS.forEach(e => {
         push(genAlt({ id: 'ga_' + e.id, type: 'stand', ref: e.id, title: 'Стенд «' + e.name + '»: ' + lc(e.what), paid: isPaid(e.id),
-          reason: { kind: 'overlap', text: 'общее: ' + lc(e.cluster) }, day: it.day, time: it.time, dur: it.dur || 15, hall: 'congress', place: 'Экспо · ' + e.stand }));
+          reason: taskReason(e.tasks), day: it.day, time: it.time, dur: it.dur || 15, hall: 'congress', place: 'Экспо · ' + e.stand }));
       });
     } else if (it.type === 'mentor') {
       F.MENTORS.forEach(m => {
@@ -1479,8 +1926,15 @@
     if (pl.pinned) kept.push('закреплённые (' + pl.pinned + ')');
     items.push('Остаются без изменений: ' + (kept.length ? kept.join(', ') : 'принятые вами пункты') + '.');
     items.push(esc(limitLine()) + '.');
-    sheet('Пересобрать путь?', ul(items), 'pth-rebuild-do', '', 'Пересобрать');
+    /* RW-PATH-05: та же настройка, что в A11 и L6 — группа «С другим билетом» */
+    const oth = !!(F.ME && F.ME.showOtherTickets);
+    sheet('Пересобрать путь?', ul(items) +
+      '<div class="pth-oth"><label class="toggle"><input type="checkbox" data-act="pth-oth"' + (oth ? ' checked' : '') +
+      ' aria-label="Показывать, что открывается с другим билетом"><span class="tr"></span></label>' +
+      '<span class="pth-oth-t">Показывать, что открывается с другим билетом</span></div>',
+      'pth-rebuild-do', '', 'Пересобрать');
   });
+  D.action('pth-oth', el => { if (F.ME) { F.ME.showOtherTickets = !!el.checked; } });
   D.action('pth-rebuild-do', () => {
     if (limitLeft() === 0) { D.closeSheet(); blockedSheet('Пересобрать путь?'); return; }
     const pl = planRebuild();
@@ -1493,7 +1947,10 @@
     PS.altShown = null;
     logEv('rebuild', 'Путь пересобран: заменено ' + pl.repl.length + ', убрано ' + pl.drop.length);
     D.closeSheet();
-    PU.say('Пересобрано: ' + chg(pl.drop.length, 'убран', 'убрано', pl.repl.length, 'заменён', 'заменено'), 3000);
+    const parts = [];
+    if (pl.drop.length) { parts.push('убрано ' + pl.drop.length); }
+    if (pl.repl.length) { parts.push('заменено ' + pl.repl.length); }
+    PU.say('Пересобрано' + (parts.length ? ': ' + parts.join(', ') : ': изменений нет'), 3000);
     D.rerender();
   });
 
@@ -1514,13 +1971,13 @@
   }
   function statCell(n, label) { return '<div class="pth-vs"><b>' + n + '</b><span>' + label + '</span></div>'; }
   function verCard(v, sel) {
-    const s = v.stats, on = PS.version === v.id;
+    const s = variantStats(v.id), on = PS.version === v.id;
     return '<div class="pth-ver' + (sel ? ' sel' : '') + '">' +
       '<button class="pth-ver-main" data-act="pth-ver-sel" data-arg="' + v.id + '" aria-pressed="' + sel + '">' +
       '<span class="pth-ver-h"><span class="pth-ver-n">' + esc(v.name) + '</span>' +
       (on ? tag('Сейчас у вас', 'fill') : v.isDefault ? tag('по умолчанию') : '') + '</span>' +
       '<span class="pth-ver-d">' + esc(v.desc) + '</span>' +
-      '<span class="pth-ver-lb">' + v.labels.map(l => tag(l, 'accent')).join('') + '</span>' +
+      '<span class="pth-ver-lb">' + (v.labels || []).map(l => tag(lblNm(l), 'accent')).join('') + '</span>' +
       '<span class="pth-vstats">' + statCell(s.sessions, plural(s.sessions, ['сессия', 'сессии', 'сессий'])) +
       statCell(s.meetings, plural(s.meetings, ['встреча', 'встречи', 'встреч'])) +
       statCell(s.stands, plural(s.stands, ['стенд', 'стенда', 'стендов'])) +
@@ -1561,10 +2018,10 @@
       const cur = F.pathVersion(PS.version), sel = F.pathVersion(st.sel);
       const same = sel.id === cur.id;
       const rows = [['Сессии и практики', 'sessions'], ['Встречи', 'meetings'], ['Стенды', 'stands'], ['Нетворкинг и досуг', 'leisure'], ['На площадке, %', 'paidShare']];
-      const cs = curStats();
+      const cs = curStats(), ss = variantStats(sel.id);
       const cmp = '<div class="card pth-cmp"><div class="pth-cmp-n"><span><b>Сейчас</b> ' + esc(cur.name) + ' и ваши правки</span><span><b>Выбрано</b> ' + esc(sel.name) + '</span></div>' +
         '<div class="pth-cmp-h"><span></span><span>Сейчас</span><span>Выбрано</span></div>' +
-        rows.map(r => '<div class="pth-cmp-r"><span>' + r[0] + '</span><b>' + cs[r[1]] + '</b><b>' + sel.stats[r[1]] + (same ? '' : ' ' + delta(cs[r[1]], sel.stats[r[1]])) + '</b></div>').join('') +
+        rows.map(r => '<div class="pth-cmp-r"><span>' + r[0] + '</span><b>' + cs[r[1]] + '</b><b>' + ss[r[1]] + (same ? '' : ' ' + delta(cs[r[1]], ss[r[1]])) + '</b></div>').join('') +
         '</div>';
       return '<div class="scr">' +
         D.head({ back: 'B1', eyebrow: 'Мой путь', title: 'Версии пути', sub: 'Три сборки под вашу цель и запрос',
@@ -1572,7 +2029,11 @@
         '<div class="pth-body">' +
         '<div class="sec-title pth-choose">Выберите версию пути</div>' +
         '<div class="cap pth-note">Версия задаёт, какие пункты предлагать: деловые, со знакомствами или с отдыхом. Ваши добавления и записи остаются.</div>' +
-        vs.slice().sort((x, y) => (y.id === PS.version) - (x.id === PS.version)).map(v => verCard(v, v.id === st.sel)).join('') +
+        vs.slice().sort((x, y) => {
+          const vo = { balance: 0, max_biz: 1, leisure: 2 };
+          const vx = vo[variantOf(x.id)] == null ? 9 : vo[variantOf(x.id)], vy = vo[variantOf(y.id)] == null ? 9 : vo[variantOf(y.id)];
+          return vx - vy || ((y.id === PS.version) - (x.id === PS.version));
+        }).map(v => verCard(v, v.id === st.sel)).join('') +
         '<div class="sec-title">Сравнение</div>' + cmp +
         '<button class="btn btn-secondary btn-block" data-act="pth-rebuild-ask">' + icon('refresh') + 'Пересобрать</button>' +
         '<div class="cap pth-note">' + esc(limitLine()) + '.</div>' +
@@ -1584,28 +2045,30 @@
   D.action('pth-ver-ask', el => {
     const v = F.pathVersion(el.dataset.arg); if (!v || v.id === PS.version) return;
     if (limitLeft() === 0) { blockedSheet('Применить версию?'); return; }
-    const d = versionDiff(v.id), q = x => '«' + esc(cut(x.title, 44)) + '»';
+    const d = planVariantDiff(variantOf(PS.version), variantOf(v.id));
+    const q = x => '«' + esc(cut(x, 44)) + '»';
+    const vs = variantStats(v.id);
     const items = ['Версия «' + esc(v.name) + '» заменит текущую «' + esc(F.pathVersion(PS.version).name) + '».'];
     if (d.add.length) items.push('Добавится в путь: ' + d.add.length + ' ' + plural(d.add.length, ['пункт', 'пункта', 'пунктов']) + ': ' + d.add.slice(0, 3).map(q).join(', ') + (d.add.length > 3 ? ' и ещё ' + (d.add.length - 3) : '') + '.');
     if (d.del.length) items.push('Уйдёт из предложений: ' + d.del.length + ' ' + plural(d.del.length, ['пункт', 'пункта', 'пунктов']) + ': ' + d.del.slice(0, 3).map(q).join(', ') + (d.del.length > 3 ? ' и ещё ' + (d.del.length - 3) : '') + '.');
     if (!d.add.length && !d.del.length) items.push('Состав предложений не изменится.');
-    items.push('Ваши добавления, записи и закреплённые пункты остаются. Доля «на площадке»: ' + v.stats.paidShare + '%, не выше ' + PAID_LIMIT + '%.');
+    items.push('Ваши добавления, записи и закреплённые пункты остаются. Доля «на площадке»: ' + vs.paidShare + '%, не выше ' + PAID_LIMIT + '%.');
     items.push(esc(limitLine()) + '.');
     sheet('Применить версию?', ul(items), 'pth-ver-do', v.id, 'Применить версию');
   });
   D.action('pth-ver-do', el => {
     const v = F.pathVersion(el.dataset.arg); if (!v) { D.closeSheet(); return; }
     if (limitLeft() === 0) { D.closeSheet(); blockedSheet('Применить версию?'); return; }
-    const d = versionDiff(v.id);
     applyVersion(v.id);
+    touchPlan();
     PS.rebuilds++; PS.altShown = null;
     logEv('version', 'Версия пути: «' + v.name + '»');
     D.closeSheet();
-    PU.say('Версия применена: ' + chg(d.add.length, 'добавлен', 'добавлено', d.del.length, 'убран', 'убрано'), 3000);
+    PU.say('Версия применена: «' + v.name + '»', 3000);
     D.rerender();
   });
 
-  Object.assign(PU, { altsFor, findAlt, upcoming, nowLoc, curStats, reachable, leverReason });
+  Object.assign(PU, { altsFor, findAlt, upcoming, nowLoc, curStats, reachable, taskReason });
 
   /* ================= B8 «Дайджест дня» ================= */
   function digestPicks() {

@@ -430,6 +430,11 @@
           sub: k.interests.length ? 'интересы: ' + esc(k.interests.join(' · ')) : 'интересы не указаны', state: k.state })).join('') ||
           '<div class="cab-empty">Детей нет. Добавьте ребёнка, чтобы записать его в детскую программу.</div>') +
         '<button class="btn btn-secondary btn-block" data-act="l5-addkid">' + icon('plus') + 'Добавить ребёнка</button>' +
+        /* RW-LEG-02: у участников с детьми — напоминание из кодекса (правила детской программы) */
+        (nk > 0 ? '<div class="card" style="padding:12px 16px"><div class="r-title" style="margin-bottom:4px">' + icon('info') + ' Напоминание из кодекса участника</div>' +
+          '<div class="cab-note">' + esc(((F.CODEX_V4 || {}).kids || {}).rules ? F.CODEX_V4.kids.rules[1] : '') + ' ' +
+          esc(((F.CODEX_V4 || {}).kids || {}).rules ? F.CODEX_V4.kids.rules[3] : '') + '</div>' +
+          '<button class="cab-link" data-go="L10">Полный текст кодекса' + icon('chevR') + '</button></div>' : '') +
         sec('Команда') +
         (f.invites.map(v => memCard({ ref: 'inv:' + v.id, lead: avatar(v.name, 'sm'), title: esc(v.name) + ' · ' + esc(v.type), sub: esc(v.contact), state: v.state })).join('') ||
           '<div class="cab-empty">Приглашений нет. Спутник или коллега по контакту появится здесь после подтверждения приглашения.</div>') +
@@ -600,6 +605,14 @@
   const tickPending = id => id === 'family' ? !!(PS.family.marital && PS.family.marital.state === 'ticket')
     : id === 'kids' ? PS.family.kids.some(k => k.state === 'ticket') : false;
   const unsetText = f => tickPending(f.id) ? 'из билета: ждёт подтверждения' : 'не заполнено';
+  /* переключатель флага профиля (RW-LEG-06): строка с названием, пояснением и toggle; пишет FIX.ME */
+  function flagRow(title, sub, key) {
+    const on = !!(window.FIX.ME && window.FIX.ME[key]);
+    return '<div class="cab-lrow"><div class="cab-lmain"><div class="r-title">' + esc(title) + '</div>' +
+      '<div class="r-sub">' + esc(sub) + '</div></div>' +
+      '<label class="toggle"><input type="checkbox" data-act="l6-flag" data-arg="' + key + '"' + (on ? ' checked' : '') +
+      ' aria-label="' + esc(title) + '"><span class="tr"></span></label></div>';
+  }
   function visOptions(sel, compact) {
     return '<div class="cab-opts' + (compact ? ' compact' : '') + '" role="radiogroup">' + F.TAXO.VISIBILITY.map(v => {
       const i = lvl(v.id), on = sel === v.id;
@@ -608,8 +621,8 @@
         '<span class="cab-opt-ck">' + icon('check') + '</span></button>';
     }).join('') + '</div>';
   }
-  const visNote = id => id === 'revenue'
-    ? 'Оборот по умолчанию используется только подбором. Другие участники увидят его, только если вы выберете «Все участники».'
+  const visNote = id => id === 'scale'
+    ? 'Масштаб по умолчанию используется только подбором. Другие участники увидят его, только если вы выберете «Все участники».'
     : id === 'kids' ? 'Показывается только число детей. Имена, возраст и интересы детей в каталог не попадают на любом уровне.'
     : 'Подбор учитывает поле независимо от уровня видимости: решает только то, что увидят люди.';
   D.action('l-vis', el => {
@@ -637,6 +650,14 @@
   D.action('l6-aud', el => { D.st('L6').aud = el.dataset.arg; rr(); });
   D.action('l6-log-all', () => { const s = D.st('L6'); s.logAll = !s.logAll; rr(); });
   D.action('l6-policy', () => D.toast('Политика откроется в браузере: atlantycity.ru/legal#privacy', 3200));
+  /* RW-LEG-06: показ посещаемости и показ масштаба — отдельные переключатели, по умолчанию выключены */
+  const L6_FLAGS = { showAttendance: 'Показывать, что вы идёте', showScale: 'Показывать мой масштаб при подборе круга', showOtherTickets: 'Показывать, что открывается с другим билетом' };
+  D.action('l6-flag', el => {
+    const k = el.dataset.arg;
+    if (!L6_FLAGS[k]) return;
+    F.ME[k] = !!el.checked;
+    rr((el.checked ? 'Включено: ' : 'Выключено: ') + L6_FLAGS[k].charAt(0).toLowerCase() + L6_FLAGS[k].slice(1), 2800);
+  });
 
   /* что видит зритель: уровни по FR-LEAD-08 и AC-LEAD-06 */
   const seesField = (aud, id) => PS.canSee(aud, id);
@@ -708,7 +729,17 @@
           '<div class="card cab-list"><div class="list">' + F.TAXO.VISIBILITY.map(v => {
             const i = lvl(v.id);
             return '<div class="cab-lvl"><span class="cab-ic">' + icon(i.icon) + '</span><div class="grow"><div class="r-title">' + esc(i.label) + '</div><div class="r-sub">' + esc(i.desc) + '</div><div class="cab-ex">' + esc(i.example) + '</div></div></div>';
-          }).join('') + '</div></div>';
+          }).join('') + '</div></div>' +
+          /* RW-LEG-06: показ посещаемости и показ масштаба — отдельные переключатели, по умолчанию выключены */
+          sec('Показ в приложении') +
+          '<div class="card cab-list"><div class="list">' +
+          flagRow('Показывать, что вы идёте', 'Участники видят, на какие сессии вы записаны, и могут предложить встречу там же. По умолчанию выключено.', 'showAttendance') +
+          flagRow('Показывать, что открывается с другим билетом', 'В пути появится группа «С другим билетом»: сессии, доступные с другим тарифом, с пометкой. Не больше пятой части списка дня. По умолчанию выключено.', 'showOtherTickets') +
+          '<div class="cab-row"><div class="grow"><div class="tr-title">Круг общения</div><div class="cap">' + esc(D.circle ? D.circle.chipText() : 'Круг: все участники') + '. Сужает списки людей по билету и масштабу; оборот никому не показывается.</div></div>' +
+          '<button class="btn btn-secondary btn-sm" data-act="circle-open">Настроить</button></div>' +
+          flagRow('Показывать мой масштаб при подборе круга', 'В «Круге» участники видят ваш диапазон выручки; без отметки он используется только подбором и никому не показывается.', 'showScale') +
+          '</div></div>' +
+          '<div class="cab-note">Все переключатели по умолчанию выключены и не влияют на подбор: он работает с полями на любом уровне видимости.</div>';
       }
 
       if (tab === 'cons') {
@@ -830,7 +861,12 @@
   D.action('l6-del-cancel', () => { PS.deleteReq = null; rr('Запрос на удаление отменён'); });
 
   /* ---------- L7 Профиль ---------- */
-  const L7GO = { request: 'L8', goals: 'L8', family: 'L5', kids: 'L5' };
+  const L7GO = { goalsYear: 'L8', taskNow: 'L8', family: 'L5', kids: 'L5' };
+  /* строка сферы компании: подотрасль, иначе сфера (имена словаря) */
+  const coSphere = co => {
+    if (!co) return '';
+    return co.sub ? F.dict.name('SPHERES', co.sub) : (co.sphere ? F.dict.name('SPHERES', co.sphere) : '');
+  };
   D.action('l7-preview', () => { const s = D.st('L6'); s.tab = 'vis'; location.hash = '#/L6'; });
   D.register('L7', {
     tab: '-',
@@ -840,15 +876,15 @@
       fr: ['FR-PROF-04', 'FR-PROF-07', 'FR-PROF-08', 'FR-PROF-09', 'FR-PROF-10', 'FR-PROF-12', 'FR-PROF-13'],
       ac: ['AC-PROF-02', 'AC-PROF-06', 'AC-PROF-08', 'AC-PROF-09', 'AC-PROF-10', 'AC-PROF-13'],
       what: [
-        'Поля профиля (часть 5.3): имя, компания, сайт, отрасль, оборот, бизнес-сообщества, хобби, спорт, польза, запрос, цели, Instagram, семья, дети, Telegram.',
+        'Поля профиля (часть 5.3, словарь v4): имя, компания, сайт, сфера и подотрасль, масштаб, численность, стадия, роль, география, модель, сегмент, сообщества, хобби, спорт, экспертиза, «Ищу» и «Могу дать», цели года, главная задача, Instagram, семья, дети, Telegram.',
         'У каждого поля метка уровня видимости (D-47); нажатие на метку или на значение открывает лист: значение и уровень сохраняются кнопкой.',
         'Цели и запрос правятся в разделе «Цели и запросы» (L8), семья и дети — в разделе «Семья и команда» (L5); неподтверждённые данные из билета не показываются как значения.',
         'Индикатор заполненности: обязательные поля весят 50%, остальные поровну; тариф виден всем и не редактируется.',
         'Компания и продукты участника (F12, H10) и ссылка «Как вас видят» (L6).'
       ],
       rules: [
-        'Обязательные: имя, компания, сайт, отрасль, оборот, бизнес-сообщества (можно «Не состою»), цель, запрос или «просто знакомиться».',
-        'Оборот — диапазон; по умолчанию «Только вы» и используется только подбором; участник может открыть его всем.',
+        'Обязательные: имя, компания, сфера, масштаб, роль, хобби, «Ищу», «Могу дать», цель года, главная задача или «просто знакомиться».',
+        'Масштаб — диапазон выручки s1–s6; по умолчанию «Только вы» и используется только подбором; участник может открыть его всем.',
         'Тариф показывается всем (D-07) и пользователем не редактируется.',
         'Видимость не отключает поле от подбора (D-46).'
       ],
@@ -865,6 +901,18 @@
           '<span class="cab-fv' + (dv ? '' : ' unset' + (f.required ? ' req' : '')) + '">' + (dv ? esc(dv) : unset) + '</span></button>' + visPill(f.id) + '</div>';
       };
       const req = PS.fields().filter(f => f.required), opt = PS.fields().filter(f => !f.required);
+      /* «Мои блоки»: переключатели блоков участия с предпросмотром изменения первого пути (RW-ONB-02) */
+      const on = (ME.blocks || []).slice();
+      const blockRows = (F.BLOCKS || []).map(b => {
+        const en = on.indexOf(b.id) >= 0;
+        const tgt = en ? on.filter(x => x !== b.id) : on.concat([b.id]);
+        const d = D.blockDelta ? D.blockDelta(tgt) : { add: 0, del: 0 };
+        const pv = 'в пути появится ' + d.add + ' ' + D.plural(d.add, ['пункт', 'пункта', 'пунктов']) + ', уйдёт ' + d.del + ' ' + D.plural(d.del, ['пункт', 'пункта', 'пунктов']);
+        return '<button class="row clickable cab-row" data-act="l7-block" data-arg="' + b.id + '" aria-pressed="' + en + '">' +
+          '<span class="cab-ic">' + icon(b.ic || 'dot') + '</span><div class="grow"><div class="r-title">' + esc(b.name) + '</div>' +
+          '<div class="r-sub cab-sub1">' + esc(b.hint || '') + '</div><div class="r-sub cab-sub1">' + (en ? 'Выключите: ' : 'Включите: ') + pv + '</div></div>' +
+          (en ? tag('включён', 'ok') : tag('выключен')) + '</button>';
+      }).join('');
       return '<div class="scr">' +
         D.head({ back: 'L0', eyebrow: 'Кабинет', title: 'Профиль', sub: esc(ME.name) + ' · ' + esc(ME.company), paren: paren('видимость решаете вы, поле за полем') }) +
         '<div class="cab-body">' +
@@ -880,9 +928,12 @@
         '<div class="card cab-flist">' + req.map(frow).join('') + '</div>' +
         sec('Необязательные поля') +
         '<div class="card cab-flist">' + opt.map(frow).join('') + '</div>' +
+        (D.datingRow ? D.datingRow() : '') +
+        sec('Мои блоки') +
+        '<div class="card cab-list"><div class="list">' + blockRows + '</div></div>' +
         sec('Компания и продукты') +
         '<div class="card cab-list"><div class="list">' +
-        '<button class="row clickable cab-row" data-go="F12/co00"><span class="cab-ic">' + icon('building') + '</span><div class="grow"><div class="r-title">' + esc(co.name) + '</div><div class="r-sub cab-sub1">' + esc(co.industry) + ' · ' + esc(co.site) + '</div></div>' + icon('chevR') + '</button>' +
+        '<button class="row clickable cab-row" data-go="F12/co00"><span class="cab-ic">' + icon('building') + '</span><div class="grow"><div class="r-title">' + esc(co.name) + '</div><div class="r-sub cab-sub1">' + esc(coSphere(co)) + ' · ' + esc(co.site) + '</div></div>' + icon('chevR') + '</button>' +
         prods.map(p => '<button class="row clickable cab-row" data-go="H10/' + p.id + '"><span class="cab-ic">' + icon('layers') + '</span><div class="grow"><div class="r-title">' + esc(p.name) + '</div><div class="r-sub cab-sub1">' + esc(p.kind) + ' · ' + esc(p.short) + '</div></div>' + icon('chevR') + '</button>').join('') +
         '<button class="row clickable cab-row" data-go="F7"><span class="cab-ic">' + icon('qr') + '</span><div class="grow"><div class="r-title">Моя визитка</div><div class="r-sub cab-sub1">QR для обмена контактами</div></div>' + icon('chevR') + '</button>' +
         '</div></div>' +
@@ -899,19 +950,45 @@
     el.classList.toggle('on', on);
     el.setAttribute('aria-pressed', on ? 'true' : 'false');
   });
+  /* списки словаря: одиночные поля — select (value=id), множественные — чипы с data-v=id */
+  const LIST_KINDS = { sphere: 'SPHERES', scale: 'SCALE', headcount: 'HEADCOUNT', stage: 'STAGES', role: 'ROLES' };
+  const MULTI_KINDS = { geoNow: 'GEO_NOW', geoPlan: 'GEO_PLAN', model: 'MODELS', segment: 'SEGMENTS',
+    hobbies: 'HOBBIES', sports: 'HOBBIES', expertise: 'TASKS', seek: 'SEEK', give: 'SEEK' };
+  const optName = (kind, id, fid) => {
+    const e = F.dict.get(kind, id);
+    if (!e) return id;
+    if (kind === 'SEEK') return fid === 'give' ? e.give : e.seek;
+    if (kind === 'HOBBIES' && fid === 'sports') return e.kind === 'sport' ? e.name : null;
+    if (kind === 'HOBBIES' && fid === 'hobbies') return e.kind === 'other' ? e.name : null;
+    return e.name;
+  };
+  const selOpts = (kind, cur, fid) => (F.dict.list(kind) || []).map(x => {
+    const nm = optName(kind, x.id, fid);
+    return nm ? '<option value="' + esc(x.id) + '"' + (x.id === cur ? ' selected' : '') + '>' + esc(nm) + '</option>' : '';
+  }).join('');
   function editor(f) {
     const v = PS.val[f.id];
     const text = (ph, extra) => '<input class="input" data-f="v" value="' + esc(v || '') + '" placeholder="' + esc(ph || '') + '"' + (extra || '') + '>';
     switch (f.id) {
-      case 'industry': return '<select class="input" data-f="v">' + F.TAXO.INDUSTRIES.map(x => '<option' + (x === v ? ' selected' : '') + '>' + esc(x) + '</option>').join('') + '</select>';
-      case 'revenue': return '<select class="input" data-f="v">' + F.TAXO.REVENUE.map(x => '<option' + (x === v ? ' selected' : '') + '>' + esc(x) + '</option>').join('') + '</select>';
+      case 'sphere': return '<select class="input" data-f="v">' + selOpts('SPHERES', v, f.id) + '</select>';
+      case 'sub': {
+        const sp = PS.val.sphere, subs = (F.dict.get('SPHERES', sp) || {}).subs || [];
+        return '<select class="input" data-f="v"><option value="">Не указана</option>' +
+          subs.map(s => '<option value="' + esc(s.id) + '"' + (s.id === v ? ' selected' : '') + '>' + esc(s.name) + '</option>').join('') + '</select>';
+      }
+      case 'scale': case 'headcount': case 'stage': case 'role':
+        return '<select class="input" data-f="v">' + selOpts(LIST_KINDS[f.id], v, f.id) + '</select>';
+      case 'geoNow': case 'geoPlan': case 'model': case 'segment': case 'hobbies': case 'sports': case 'expertise': case 'seek': case 'give': {
+        const kind = MULTI_KINDS[f.id], cur = Array.isArray(v) ? v : (v ? [v] : []);
+        const items = (F.dict.list(kind) || []).filter(x => optName(kind, x.id, f.id));
+        return '<div class="cab-chips" data-m="' + f.id + '">' + items.map(x =>
+          '<button class="chip' + (cur.indexOf(x.id) >= 0 ? ' on' : '') + '" data-act="l7-mchip" data-v="' + esc(x.id) + '" aria-pressed="' + (cur.indexOf(x.id) >= 0) + '">' + esc(optName(kind, x.id, f.id)) + '</button>').join('') + '</div>';
+      }
       case 'communities': return '<div class="cab-chips">' + F.TAXO.COMMUNITIES.map(x => '<button class="chip' + (v.includes(x) ? ' on' : '') + '" data-act="l7-comm" data-v="' + esc(x) + '" aria-pressed="' + v.includes(x) + '">' + esc(x) + '</button>').join('') + '</div>';
-      case 'usefulness': return '<textarea class="textarea" data-f="v" rows="3" placeholder="Чем вы можете быть полезны другим участникам">' + esc(v || '') + '</textarea>';
+      case 'givePhrase': return '<textarea class="textarea" data-f="v" rows="3" placeholder="Короткая фраза, чем вы можете быть полезны">' + esc(v || '') + '</textarea>';
       case 'site': return text('example-company.ru');
       case 'instagram': return text('@ваш_профиль');
       case 'telegram': return text('@username');
-      case 'hobby': return text('Например, путешествия, настольные игры');
-      case 'sport': return text('Например, горные лыжи, бег');
       default: return text('');
     }
   }
@@ -924,12 +1001,28 @@
       '<button class="btn btn-primary btn-block" data-act="l7-save" data-arg="' + id + '">Сохранить</button>' +
       '<button class="btn btn-ghost btn-block" data-act="sheet-close">Отмена</button>');
   });
+  D.action('l7-mchip', el => {
+    const on = !el.classList.contains('on');
+    el.classList.toggle('on', on);
+    el.setAttribute('aria-pressed', on ? 'true' : 'false');
+  });
+  /* «Мои блоки»: переключатель блока участия; минимум один блок, путь учитывает выбор при пересборке */
+  D.action('l7-block', el => {
+    const id = el.dataset.arg, on = (F.ME.blocks || []).slice(), i = on.indexOf(id);
+    if (i >= 0) { if (on.length <= 1) return D.toast('Оставьте хотя бы один блок'); on.splice(i, 1); }
+    else on.push(id);
+    F.ME.blocks = on;
+    rr('Блоки обновлены. «Мой путь» учтёт их при пересборке');
+  });
   D.action('l7-save', el => {
     const id = el.dataset.arg, f = fld(id);
     let v;
     if (id === 'communities') {
       v = chipsOn('[data-act="l7-comm"]');
       if (!v.length) return sheetErr('Выберите вариант или «Не состою»');
+    } else if (MULTI_KINDS[id]) {
+      v = chipsOn('[data-m="' + id + '"] .chip');
+      if (f.required && !v.length) return sheetErr('Выберите хотя бы один вариант', '[data-m="' + id + '"]');
     } else {
       v = val('[data-f="v"]').trim();
       if (!v && f.required) return sheetErr('Обязательное поле', '[data-f="v"]');
@@ -940,6 +1033,11 @@
       }
       if ((id === 'telegram' || id === 'instagram') && v && !/^@[\w.]{3,}$/.test(v)) return sheetErr('Укажите @имя или ссылку на профиль: латиница, цифры, точка и подчёркивание, от трёх знаков', '[data-f="v"]');
       if (id === 'site' && !/^(https?:\/\/)?([a-zа-яё0-9-]+\.)+[a-zа-яё]{2,}(\/\S*)?$/i.test(v)) return sheetErr('Нужен адрес вида example-company.ru', '[data-f="v"]');
+      if (id === 'sphere' && v) {
+        /* подотрасль обязана принадлежать сфере: чужая сбрасывается */
+        const sub = PS.val.sub;
+        if (sub && String(sub).indexOf(v + '.') !== 0) { PS.set('sub', ''); }
+      }
     }
     PS.set(id, v);
     const on = document.querySelector('.sheet .cab-opt.on');
@@ -948,18 +1046,38 @@
   });
 
   /* ---------- L8 Цели и запросы ---------- */
-  const MAXGOALS = 5;
+  const MAXGOALS = 3; /* словарь v4: целей года 1–3 задачи (ME.goalsYear) */
   const goalOf = c => PS.goals.find(g => g.code === c);
+  const taskGoalName = tid => { const g = F.dict.goalOf(tid); return g ? F.dict.name('GOALS', g) : ''; };
   /* цели и главная цель записываются и в FIX.ME, чтобы другие разделы видели правки */
   const syncGoals = () => PS.syncMe();
   D.action('l8-hist', () => { const s = D.st('L8'); s.histAll = !s.histAll; rr(); });
   D.action('l8-main', el => {
     const c = el.dataset.arg, old = PS.main;
     if (c === old) return;
+    /* RW-GOAL: смена главной задачи — предложение пересобрать путь с предпросмотром «добавлено, убрано» */
+    const snOld = D._snapNow ? D._snapNow() : null;
+    const tOld = snOld ? D._firstPathTitles(snOld) : [];
     PS.main = c;
     syncGoals();
     PS.log('Главная цель', PS.goalTitle(old), PS.goalTitle(c));
-    rr('Главная цель: ' + PS.goalTitle(c));
+    if (snOld && D._firstPathTitles) {
+      const tNew = D._firstPathTitles(D._snapNow());
+      const addAll = tNew.filter(t => tOld.indexOf(t) < 0), delAll = tOld.filter(t => tNew.indexOf(t) < 0);
+      const add = addAll.slice(0, 4), del = delAll.slice(0, 4);
+      D.rerender();   /* экран под листом сразу показывает новую главную; лист откроется следом */
+      sheet('Главная задача изменена',
+        '<div class="cab-note">Цели сохранены. При пересборке пути: добавится ' + addAll.length + ', уберётся ' + delAll.length + ' пунктов.</div>' +
+        (add.length ? '<div class="cap cab-gap">Добавится</div>' + add.map(t => '<div class="cab-hi-c"><span>' + esc(t) + '</span></div>').join('') : '') +
+        (del.length ? '<div class="cap cab-gap">Уберётся</div>' + del.map(t => '<div class="cab-hi-c"><span>' + esc(t) + '</span></div>').join('') : '') +
+        '<button class="btn btn-primary btn-block" data-act="l8-rebuild">Пересобрать путь</button>' +
+        '<button class="btn btn-ghost btn-block" data-act="sheet-close">Позже</button>');
+    } else rr('Главная цель: ' + PS.goalTitle(c));
+  });
+  D.action('l8-rebuild', () => {
+    D.closeSheet();
+    D.st('A11').phase = 'build'; D.st('A11').accepted = false;
+    location.hash = '#/A11';
   });
   D.register('L8', {
     tab: '-',
@@ -969,13 +1087,13 @@
       fr: ['FR-PROF-11', 'FR-ONB-04', 'FR-ONB-05', 'FR-PATH-05'],
       ac: ['AC-PROF-11', 'AC-ONB-04', 'AC-ONB-05'],
       what: [
-        'До пяти целей по восьми доменам G1–G8, ровно одна главная; шестой домен предлагает снять одну из целей.',
-        'Запрос на 30–90 дней: девять шаблонов по задачам каталога или свой текст, горизонт 30, 60 или 90 дней.',
-        'Кнопка «Просто знакомиться» вместо запроса: поднимает вес окружения и досуга, снимает вес рычагов программы.',
-        'Поле «Чем могу быть полезен» и история изменений со временем, прежним и новым значением.'
+        'От одной до трёх задач года из словаря v4 (восемнадцать задач в шести целях), ровно одна главная.',
+        'Запрос на 30–90 дней: задача словаря, шаблон запроса из словаря или свой текст, горизонт 30, 60 или 90 дней.',
+        'Кнопка «Просто знакомиться» вместо запроса: поднимает вес окружения и досуга в подборе.',
+        'Поле «Фраза „Могу дать“» и история изменений со временем, прежним и новым значением.'
       ],
       rules: [
-        'Цель — домен из таксономии (G1–G8); главная цель одна; целей не больше пяти, минимум одна.',
+        'Цель года — задача словаря с формулировкой; главная задача одна; задач не больше трёх, минимум одна.',
         'Любое изменение записывается в историю; «Мой путь» пересобирается кнопкой «Пересобрать» (D-49), подбор читает новые значения.',
         'Обязательно одно из двух: запрос или отметка «просто знакомиться».',
         'Каждое изменение сохраняется нажатием кнопки в листе.'
@@ -986,31 +1104,32 @@
       const st = ctx.state, n = PS.goals.length;
       const hist = st.histAll ? PS.history : PS.history.slice(0, 3);
       const goalCard = g => {
-        const d = PS.domain(g.code), main = g.code === PS.main;
+        const t = F.dict.get('TASKS', g.code) || {}, main = g.code === PS.main;
         return '<div class="cab-goal' + (main ? ' main' : '') + '"><div class="cab-goal-h"><span class="cab-ic">' + icon(main ? 'star' : 'layers') + '</span>' +
-          '<div class="grow"><div class="r-title">' + esc(d.title) + '</div>' + (main ? '<div class="cab-mem-tag">' + tag('главная', 'fill') + '</div>' : '') + '</div></div>' +
+          '<div class="grow"><div class="r-title">' + esc(PS.goalTitle(g.code)) + '</div>' +
+          '<div class="cab-mem-tag">' + tag(taskGoalName(g.code), '') + (main ? tag('главная', 'fill') : '') + '</div></div></div>' +
           '<div class="cab-goal-t' + (g.note ? '' : ' unset') + '">' + (g.note ? esc(g.note) : 'Формулировка не задана') + '</div>' +
-          '<div class="cab-goal-d cab-sub2">Влияет на подбор: ' + esc(d.desc) + '</div>' +
+          '<div class="cab-goal-d cab-sub2">' + esc(t.hint || '') + '</div>' +
           '<div class="cab-mem-act">' + (main ? '' : '<button class="btn btn-secondary btn-sm" data-act="l8-main" data-arg="' + g.code + '">Сделать главной</button>') +
           '<button class="btn btn-secondary btn-sm" data-act="l8-goal-edit" data-arg="' + g.code + '">Править</button></div></div>';
       };
       const reqCard = PS.justMeet
         ? '<div class="card"><div class="cab-req-h">' + tag('просто знакомиться', 'fill') + '<span class="cap">запрос не обязателен</span></div>' +
-          '<div class="cab-note">В подборе растёт вес «Окружение: партнёры, клиенты, связи» и досуга (развлечения, спорт, семья), вес рычагов программы снимается.</div>' +
+          '<div class="cab-note">В подборе растёт вес «Окружение» и досуга (спорт, семья, развлечения), вес задач программы снижается.</div>' +
           '<div class="cab-mem-act"><button class="btn btn-primary btn-sm" data-act="l8-req">Задать запрос</button></div></div>'
-        : '<div class="card"><div class="cab-req-h">' + (PS.requestTask ? tag(PS.requestTask, 'accent') : tag('свой текст')) + '<span class="cap">на ' + PS.horizon + ' ' + D.plural(PS.horizon, ['день', 'дня', 'дней']) + '</span></div>' +
+        : '<div class="card"><div class="cab-req-h">' + (PS.requestTask ? tag(PS.goalTitle(PS.requestTask), 'accent') : tag('свой текст')) + '<span class="cap">на ' + PS.horizon + ' ' + D.plural(PS.horizon, ['день', 'дня', 'дней']) + '</span></div>' +
           '<div class="cab-req-t">' + esc(PS.request) + '</div>' +
           '<div class="cab-mem-act"><button class="btn btn-primary btn-sm" data-act="l8-req">Изменить запрос</button>' +
           '<button class="btn btn-secondary btn-sm" data-act="l8-meet">Просто знакомиться</button></div></div>';
       return '<div class="scr">' +
-        D.head({ back: 'L0', eyebrow: 'Кабинет', title: 'Цели и запросы', sub: 'до пяти целей и запрос на 30–90 дней', paren: paren('путь пересобирается кнопкой') }) +
+        D.head({ back: 'L0', eyebrow: 'Кабинет', title: 'Цели и запросы', sub: 'до трёх задач на год и запрос на 30–90 дней', paren: paren('путь пересобирается кнопкой') }) +
         '<div class="cab-body">' +
-        sec('Цели · ' + n + ' из ' + MAXGOALS) +
+        sec('Задачи года · ' + n + ' из ' + MAXGOALS) +
         PS.goals.map(goalCard).join('') +
         '<button class="btn btn-secondary btn-block" data-act="l8-goal-add">' + icon(n >= MAXGOALS ? 'refresh' : 'plus') + (n >= MAXGOALS ? 'Заменить цель' : 'Добавить цель') + '</button>' +
         sec('Запрос на 30–90 дней') + reqCard +
-        sec('Чем могу быть полезен') +
-        '<div class="card"><div class="cab-req-t' + (PS.val.usefulness ? '' : ' unset') + '">' + esc(PS.val.usefulness || 'Не заполнено') + '</div>' +
+        sec('Фраза «Могу дать»') +
+        '<div class="card"><div class="cab-req-t' + (PS.val.givePhrase ? '' : ' unset') + '">' + esc(PS.val.givePhrase || 'Не заполнено') + '</div>' +
         '<div class="cab-mem-act"><button class="btn btn-secondary btn-sm" data-act="l8-use">Править</button></div></div>' +
         sec('История изменений', PS.history.length > 3 ? '<button class="more" data-act="l8-hist">' + (st.histAll ? 'Свернуть' : 'Показать всё') + '</button>' : '') +
         '<div class="card cab-list"><div class="list">' + hist.map(h =>
@@ -1024,27 +1143,31 @@
     }
   });
 
-  /* цель: добавить или заменить */
-  const domOpts = (list, exclude) => '<div class="cab-opts compact scroll">' + list.filter(d => !exclude.includes(d.code)).map(d =>
-    '<button class="cab-opt" role="radio" aria-checked="false" data-act="l-vis-pick" data-v="' + d.code + '"><span class="cab-ic">' + icon('layers') + '</span>' +
-    '<span class="grow"><span class="cab-opt-t">' + esc(d.title) + '</span><span class="cab-opt-d">' + esc(d.desc) + '</span></span><span class="cab-opt-ck">' + icon('check') + '</span></button>').join('') + '</div>';
+  /* цель года: задачи словаря, сгруппированные по целям (порядок GOALS) */
+  const taskOpts = exclude => F.dict.list('GOALS').map(g => {
+    const items = F.dict.tasksOfGoal(g.id).filter(t => exclude.indexOf(t.id) < 0);
+    if (!items.length) return '';
+    return '<div class="cap cab-gap">' + esc(g.name) + '</div>' + items.map(t =>
+      '<button class="cab-opt" role="radio" aria-checked="false" data-act="l-vis-pick" data-v="' + t.id + '"><span class="cab-ic">' + icon('layers') + '</span>' +
+      '<span class="grow"><span class="cab-opt-t">' + esc(t.name) + '</span><span class="cab-opt-d">' + esc(t.hint || '') + '</span></span><span class="cab-opt-ck">' + icon('check') + '</span></button>').join('');
+  }).join('');
   D.action('l8-goal-add', () => {
     const taken = PS.goals.map(g => g.code), full = taken.length >= MAXGOALS;
-    sheet(full ? 'Заменить цель' : 'Добавить цель',
-      (full ? '<div class="banner warn">' + icon('alert') + '<div class="cap">Целей не больше пяти. Выберите, какую снять, и новый домен.</div></div>' +
-        '<div class="cap cab-gap">Снять цель</div><div class="cab-chips" id="l8-drop">' + taken.map(c => '<button class="chip" data-act="cab-chip" data-single="1" data-v="' + c + '" aria-pressed="false">' + esc(PS.goalTitle(c)) + '</button>').join('') + '</div>' : '') +
-      '<div class="cap cab-gap">Новая цель</div>' + domOpts(F.TAXO.DOMAINS, taken) +
+    sheet(full ? 'Заменить задачу года' : 'Добавить задачу года',
+      (full ? '<div class="banner warn">' + icon('alert') + '<div class="cap">Задач не больше трёх. Выберите, какую снять, и новую.</div></div>' +
+        '<div class="cap cab-gap">Снять задачу</div><div class="cab-chips" id="l8-drop">' + taken.map(c => '<button class="chip" data-act="cab-chip" data-single="1" data-v="' + c + '" aria-pressed="false">' + esc(PS.goalTitle(c)) + '</button>').join('') + '</div>' : '') +
+      '<div class="cap cab-gap">Новая задача</div><div class="cab-opts compact scroll">' + taskOpts(taken) + '</div>' +
       '<div class="field cab-gap"><label>Формулировка (необязательно)</label><input class="input" data-f="note" placeholder="Например: склад в новом регионе"></div><div class="err-msg" data-err></div>' +
-      '<button class="btn btn-primary btn-block" data-act="l8-goal-add-yes">' + (full ? 'Заменить цель' : 'Добавить цель') + '</button>' +
+      '<button class="btn btn-primary btn-block" data-act="l8-goal-add-yes">' + (full ? 'Заменить задачу' : 'Добавить задачу') + '</button>' +
       '<button class="btn btn-ghost btn-block" data-act="sheet-close">Отмена</button>');
   });
   D.action('l8-goal-add-yes', () => {
     const pick = document.querySelector('.sheet .cab-opts .cab-opt.on'), full = PS.goals.length >= MAXGOALS;
-    if (!pick) return sheetErr('Выберите домен новой цели');
+    if (!pick) return sheetErr('Выберите задачу');
     let drop = null;
     if (full) {
       const d = document.querySelector('.sheet #l8-drop .chip.on');
-      if (!d) return sheetErr('Выберите, какую цель снять');
+      if (!d) return sheetErr('Выберите, какую задачу снять');
       drop = d.dataset.v;
     }
     const before = PS.goalsLine(), wasMain = !!drop && PS.main === drop;
@@ -1052,33 +1175,34 @@
     PS.goals.push({ code: pick.dataset.v, note: val('[data-f="note"]').trim() });
     if (wasMain) PS.main = pick.dataset.v;
     syncGoals();
-    PS.log('Цели', before, PS.goalsLine());
-    rr('Цель сохранена. Путь обновится при пересборке', 2800);
+    PS.log('Задачи года', before, PS.goalsLine());
+    rr('Задача сохранена. Путь обновится при пересборке', 2800);
   });
   D.action('l8-goal-edit', el => {
     const c = el.dataset.arg, g = goalOf(c);
     if (!g) return;
     const only = PS.goals.length < 2;
     sheet(esc(PS.goalTitle(c)),
-      '<div class="cab-note">' + esc(PS.domain(c).desc) + '</div>' +
+      '<div class="cab-note">' + esc(taskGoalName(c)) + ' · ' + esc((F.dict.get('TASKS', c) || {}).hint || '') + '</div>' +
       '<div class="field cab-gap"><label>Формулировка</label><input class="input" data-f="note" value="' + esc(g.note) + '" placeholder="Что именно вы хотите"></div>' +
       '<button class="btn btn-primary btn-block" data-act="l8-goal-save" data-arg="' + c + '">Сохранить</button>' +
-      (only ? '<div class="cap cab-gap">Должна остаться хотя бы одна цель.</div>' : '<button class="btn btn-ghost btn-block btn-danger-text" data-act="l8-goal-drop" data-arg="' + c + '">Снять цель</button>') +
+      (only ? '<div class="cap cab-gap">Должна остаться хотя бы одна задача года.</div>' : '<button class="btn btn-ghost btn-block btn-danger-text" data-act="l8-goal-drop" data-arg="' + c + '">Снять задачу</button>') +
       '<button class="btn btn-ghost btn-block" data-act="sheet-close">Отмена</button>');
   });
   D.action('l8-goal-save', el => {
     const g = goalOf(el.dataset.arg), note = val('[data-f="note"]').trim();
-    if (g.note !== note) PS.log('Цель «' + PS.goalTitle(g.code) + '»', g.note || '—', note || '—');
+    if (g.note !== note) PS.log('Задача «' + PS.goalTitle(g.code) + '»', g.note || '—', note || '—');
     g.note = note;
-    rr('Цель сохранена');
+    syncGoals();
+    rr('Задача сохранена');
   });
   D.action('l8-goal-drop', el => {
     const c = el.dataset.arg, before = PS.goalsLine();
     PS.goals = PS.goals.filter(g => g.code !== c);
     if (PS.main === c) PS.main = PS.goals[0].code;
     syncGoals();
-    PS.log('Цели', before, PS.goalsLine());
-    rr('Цель снята. Путь обновится при пересборке', 2800);
+    PS.log('Задачи года', before, PS.goalsLine());
+    rr('Задача снята. Путь обновится при пересборке', 2800);
   });
 
   /* запрос на 30–90 дней */
@@ -1096,23 +1220,35 @@
     const b = sh && sh.querySelector('[data-block="req"]');
     if (b) b.hidden = meet;
   });
+  /* шаблоны словаря: у каждой задачи два готовых текста запроса */
+  const reqTemplates = () => {
+    const out = [];
+    F.dict.list('TASKS').forEach(t => (t.templates || []).forEach((x, i) => out.push({ id: t.id + ':' + i, task: t.id, text: x })));
+    return out;
+  };
   D.action('l8-req', () => {
-    const T = F.TAXO.REQUEST_TEMPLATES, cur = T.find(t => t.text === PS.request);
-    const hz = [30, 60, 90];
+    const hz = [30, 60, 90], curTask = PS.requestTask || (PS.goals[0] || {}).code || '';
+    const tsel = F.dict.list('TASKS').map(t =>
+      '<option value="' + t.id + '"' + (t.id === curTask ? ' selected' : '') + '>' + esc(F.dict.name('GOALS', t.goal)) + ' · ' + esc(t.name) + '</option>').join('');
     D.openSheet('<div class="sheet-title">Запрос на 30–90 дней</div>' +
       '<div class="cab-chips"><button class="chip' + (PS.justMeet ? '' : ' on') + '" data-act="l8-mode" data-v="req" aria-pressed="' + !PS.justMeet + '">Есть запрос</button>' +
       '<button class="chip' + (PS.justMeet ? ' on' : '') + '" data-act="l8-mode" data-v="meet" aria-pressed="' + PS.justMeet + '">Просто знакомиться</button></div>' +
       '<div data-block="req"' + (PS.justMeet ? ' hidden' : '') + '>' +
-      '<div class="field cab-gap"><label>Шаблон по задаче каталога</label><select class="input" data-f="tpl"><option value="">Свой текст</option>' +
-      T.map(t => '<option value="' + t.id + '"' + (cur && cur.id === t.id ? ' selected' : '') + '>' + esc(t.task) + '</option>').join('') + '</select></div>' +
+      '<div class="field cab-gap"><label>Задача запроса</label><select class="input" data-f="task">' + tsel + '</select></div>' +
+      '<div class="field cab-gap"><label>Шаблон задачи</label><select class="input" data-f="tpl"><option value="">Свой текст</option>' +
+      reqTemplates().map(t => '<option value="' + t.id + '"' + (PS.request === t.text ? ' selected' : '') + '>' + esc(F.dict.name('TASKS', t.task)) + ' · ' + esc(t.text.slice(0, 40)) + '…</option>').join('') + '</select></div>' +
       '<div class="field cab-gap"><label>Что решить за 30–90 дней</label><textarea class="textarea" data-f="req" rows="4" placeholder="Например: нужен подрядчик на автоматизацию склада">' + esc(PS.request || '') + '</textarea></div>' +
       '<div class="field cab-gap"><label>Горизонт</label><div class="cab-chips">' + hz.map(h => '<button class="chip' + (h === PS.horizon ? ' on' : '') + '" data-act="cab-chip" data-single="1" data-v="' + h + '" data-k="hz" aria-pressed="' + (h === PS.horizon) + '">' + h + ' ' + D.plural(h, ['день', 'дня', 'дней']) + '</button>').join('') + '</div></div></div>' +
       '<div class="err-msg" data-err></div>' +
       '<button class="btn btn-primary btn-block" data-act="l8-req-save">Сохранить запрос</button>' +
       '<button class="btn btn-ghost btn-block" data-act="sheet-close">Отмена</button>',
       { mount: w => {
-        const sel = w.querySelector('[data-f="tpl"]'), ta = w.querySelector('[data-f="req"]');
-        sel.addEventListener('change', () => { const t = T.find(x => x.id === sel.value); if (t) ta.value = t.text; });
+        const sel = w.querySelector('[data-f="tpl"]'), ta = w.querySelector('[data-f="req"]'), tk = w.querySelector('[data-f="task"]');
+        sel.addEventListener('change', () => {
+          const t = reqTemplates().find(x => x.id === sel.value);
+          if (t) { ta.value = t.text; tk.value = t.task; }
+        });
+        tk.addEventListener('change', () => { sel.value = ''; });
       } });
     pinFoot(document.querySelector('.sheet'));
   });
@@ -1121,31 +1257,28 @@
     const old = PS.requestLine(), oldH = PS.horizon;
     if (meet) {
       PS.justMeet = true;
-      F.ME.justMeet = true;
       PS.log('Запрос на 30–90 дней', old, 'Просто знакомиться');
     } else {
       const text = val('[data-f="req"]').trim();
       if (text.length < 10) return sheetErr('Опишите запрос: хотя бы одно предложение', '[data-f="req"]');
-      const T = F.TAXO.REQUEST_TEMPLATES, tpl = T.find(t => t.id === val('[data-f="tpl"]'));
       const hz = +(chipsOn('[data-k="hz"]')[0] || PS.horizon);
       PS.justMeet = false;
       PS.request = text;
-      PS.requestTask = tpl && tpl.text === text ? tpl.task : '';
-      F.ME.request = text; F.ME.requestTask = PS.requestTask; F.ME.justMeet = false;
+      PS.requestTask = val('[data-f="task"]') || '';
       PS.horizon = hz;
       if (old !== text) PS.log('Запрос на 30–90 дней', old, text);
       if (hz !== oldH) PS.log('Горизонт запроса', oldH + ' дней', hz + ' дней');
     }
     rr('Запрос сохранён. Путь обновится при пересборке', 2800);
   });
-  D.action('l8-use', () => sheet('Чем могу быть полезен',
-    '<div class="field"><textarea class="textarea" data-f="use" rows="4" placeholder="Чем вы можете быть полезны другим участникам">' + esc(PS.val.usefulness || '') + '</textarea></div><div class="err-msg" data-err></div>' +
+  D.action('l8-use', () => sheet('Фраза «Могу дать»',
+    '<div class="field"><textarea class="textarea" data-f="use" rows="4" placeholder="Короткая фраза, чем вы можете быть полезны другим участникам">' + esc(PS.val.givePhrase || '') + '</textarea></div><div class="err-msg" data-err></div>' +
     '<button class="btn btn-primary btn-block" data-act="l8-use-save">Сохранить</button>' +
     '<button class="btn btn-ghost btn-block" data-act="sheet-close">Отмена</button>'));
   D.action('l8-use-save', () => {
     const t = val('[data-f="use"]').trim();
-    if (t !== (PS.val.usefulness || '')) PS.log('Чем могу быть полезен', PS.val.usefulness || '—', t || '—');
-    PS.set('usefulness', t);
+    if (t !== (PS.val.givePhrase || '')) PS.log('Фраза «Могу дать»', PS.val.givePhrase || '—', t || '—');
+    PS.set('givePhrase', t);
     rr('Сохранено');
   });
 
@@ -1210,6 +1343,11 @@
         '<div class="cab-mem-act"><button class="btn btn-secondary btn-sm"' + (step === 0 ? ' disabled' : '') + ' data-act="l9-step" data-arg="prev">' + icon('chevL') + 'Назад</button>' +
         (step === n - 1 ? '<button class="btn btn-primary btn-sm" data-act="l9-done">' + icon('check') + (st.tourDone ? 'Тур пройден' : 'Завершить тур') + '</button>'
           : '<button class="btn btn-primary btn-sm" data-act="l9-step" data-arg="next">Далее' + icon('chevR') + '</button>') + '</div></div>' +
+        sec('Полезное') +
+        '<div class="card cab-list"><div class="list">' +
+        '<button class="row clickable cab-row" data-go="A15"><span class="cab-ic">' + icon('play') + '</span><div class="grow"><div class="r-title">Фестиваль за 2 минуты</div><div class="r-sub cab-sub1">программа, зоны и ваш билет</div></div>' + icon('chevR') + '</button>' +
+        '<button class="row clickable cab-row" data-go="A6"><span class="cab-ic">' + icon('info') + '</span><div class="grow"><div class="r-title">Как работает приложение</div><div class="r-sub cab-sub1">правила и работа с данными</div></div>' + icon('chevR') + '</button>' +
+        '</div></div>' +
         sec('Ролики') + F.VIDEOS.map(vid).join('') +
         '<div class="cab-end"></div></div></div>';
     }
@@ -1224,31 +1362,55 @@
       fr: ['FR-FEED-05', 'FR-FEED-06', 'FR-CHAT-02', 'FR-CHAT-03', 'FR-CHAT-05', 'FR-CHAT-06'],
       ac: ['AC-FEED-05', 'AC-FEED-06', 'AC-CHAT-05'],
       what: [
-        'Пять разделов правил: поведение на площадке, знакомства и заявки, интро и запросы в ленте, чаты встреч, реклама.',
-        'Правила совпадают с решениями о ленте и чатах: рекламные посты участников запрещены, записи проверяет модератор.',
+        'Полный текст кодекса участника v4: восемь разделов по правилам черновика, включая «Дети и детская программа» (структура RW-LEG-02).',
+        'Версия редакции и дата; если кодекс принят, показаны версия и время принятия из журнала согласий.',
         'Ссылки на вопросы и ответы и на ленту.'
       ],
       rules: [
-        'Рекламные посты участников запрещены: о бизнесе рассказывают через интро в 3–5 предложениях (D-35).',
-        'Экспоненты и партнёры публикуют материалы только в рамках пакета и с пометкой; сделки заключаются участниками самостоятельно.',
-        'Редакция кодекса на согласовании (тексты клубных правил передают Михаил и Олеся).'
+        'Тот же текст, что резюме на экране A4C: принятие там пишет версию и время в журнал согласий (RW-LEG-01).',
+        'Раздел «Дети и детская программа» — черновик структуры (RW-LEG-02), редакцию утверждают юрист и руководитель детской программы.',
+        'При новой версии кодекса участник принимает её заново — лист повторного принятия (RW-LEG-01).'
       ],
-      depends: ['D-33', 'D-35', 'D-47', 'D-49']
+      depends: ['D-59', 'D-73', 'юрист: текст кодекса']
     },
     html() {
-      const cx = F.CODEX;
+      const cx = F.CODEX_V4 || F.CODEX || { version: '', date: '', full: [] };
+      const secs = cx.full || cx.sections || [];
+      const v = PS.codexVersion ? PS.codexVersion() : cx.version;
+      const acc = F.ME.codeAccepted;
+      const chips = [tag('версия ' + v), cx.date ? tag('редакция от ' + cx.date) : '',
+        acc ? tag('принят ' + acc.at, 'ok') : tag('не принят', 'warn'), cx.draft ? tag('черновик') : ''].filter(Boolean).join('');
       return '<div class="scr">' +
-        D.head({ backHist: true, eyebrow: 'Помощь', title: 'Кодекс участника', sub: 'как вести себя на площадке, в ленте и в чатах', paren: paren('правила для знакомств и чатов') }) +
+        D.head({ backHist: true, eyebrow: 'Помощь', title: 'Кодекс участника', sub: 'правила фестиваля: поведение, контакты, дети, вечерние форматы', paren: paren('версия ' + v) }) +
         '<div class="cab-body">' +
-        '<div class="cab-chips">' + tag(cx.version, 'accent') + tag('5 разделов') + '</div>' +
-        cx.sections.map((s, i) => '<div class="card cab-cx"><div class="cab-cx-h"><span class="cab-ic">' + icon(s.ic) + '</span><div class="cab-cx-t">' + (i + 1) + '. ' + esc(s.title) + '</div></div>' +
+        '<div class="cab-chips">' + chips + '</div>' +
+        secs.map((s, i) => '<div class="card cab-cx"><div class="cab-cx-h"><span class="cab-ic">' + icon(s.ic) + '</span><div class="cab-cx-t">' + (i + 1) + '. ' + esc(s.title) + (s.kids ? ' ' + tag('черновик', 'accent') : '') + '</div></div>' +
           '<ol class="cab-rules">' + s.rules.map(r => '<li>' + esc(r) + '</li>').join('') + '</ol></div>').join('') +
         '<div class="card cab-list"><div class="list">' +
         '<button class="row clickable cab-row" data-go="L11"><span class="cab-ic">' + icon('help') + '</span><div class="grow"><div class="r-title">Вопросы и ответы</div><div class="r-sub cab-sub1">ответы о билете, записи и данных</div></div>' + icon('chevR') + '</button>' +
         '<button class="row clickable cab-row" data-go="R1"><span class="cab-ic">' + icon('feed') + '</span><div class="grow"><div class="r-title">Лента</div><div class="r-sub cab-sub1">кнопка «Пожаловаться» есть в записи и в чате</div></div>' + icon('chevR') + '</button>' +
         '</div></div>' +
         '<div class="cab-end"></div></div></div>';
+    },
+    /* RW-LEG-01: при новой версии кодекса (демо-переключатель P5) у принявших старую
+       показывается лист повторного принятия — один раз за загрузку страницы */
+    mount() {
+      if (l10cxShown || !PS.codexPending || !PS.codexPending()) { return; }
+      l10cxShown = true;
+      const v = PS.codexVersion(), acc = (F.ME.codeAccepted || {}).version || '—';
+      D.openSheet('<div class="sheet-title">Новая версия кодекса участника</div>' +
+        '<div class="cap" style="margin-bottom:12px">Вышла версия ' + esc(v) + ' (вы приняли ' + esc(acc) + '). Изменения нужно принять, чтобы продолжить пользоваться приложением.</div>' +
+        '<div class="cap" style="margin-bottom:12px">Полный текст новой редакции — в разделах выше. Если вы не согласны с изменениями, напишите организаторам: раздел «Вопросы и ответы».</div>' +
+        '<button class="btn btn-primary btn-block" data-act="l10-cx-accept">Принять версию ' + esc(v) + '</button>' +
+        '<button class="btn btn-ghost btn-block" data-act="sheet-close">Позже</button>');
     }
+  });
+  let l10cxShown = false;
+  D.action('l10-cx-accept', () => {
+    if (PS.codexAccept) { PS.codexAccept(); }
+    D.closeSheet();
+    D.toast('Кодекс участника принят: версия ' + PS.codexVersion(), 3000);
+    rr();
   });
 
   /* ---------- L11 Вопросы и ответы ---------- */

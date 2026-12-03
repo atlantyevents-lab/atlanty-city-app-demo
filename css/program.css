@@ -56,7 +56,7 @@
 :root[data-theme="summer"] .prg-card.is-closed { background: #070402; }
 .prg-card.is-closed .prg-title, .prg-card.is-closed .prg-time { color: var(--ink-dim); }
 .prg-card.is-past .prg-title, .prg-card.is-past .prg-time { color: var(--ink-dim); }
-.prg-foot { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.prg-foot { display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap; }
 .prg-line { display: flex; align-items: center; gap: 4px; flex: 1 1 auto; min-width: 0; overflow: hidden; }
 .prg-dot { color: var(--ink-dim); flex: none; }
 /* ссылки зал и спикер: строка текста, зона нажатия 40 px за счёт отступов, без рамок */
@@ -69,7 +69,7 @@
 .prg-line .prg-tl:first-child { flex-shrink: 0; max-width: 62%; }
 .prg-tl .ic { width: 14px; height: 14px; color: var(--accent-text); flex: none; }
 .prg-more { flex: none; padding: 0 8px; color: var(--accent-text); text-decoration: none; }
-.prg-acts { display: flex; gap: 6px; align-items: center; flex: none; }
+.prg-acts { display: flex; gap: 6px; align-items: center; flex: 0 1 auto; min-width: 0; flex-wrap: wrap; justify-content: flex-end; margin-left: auto; }
 .prg-path { padding: 0 12px; font-size: 13.5px; }
 .prg-path .ic { width: 16px; height: 16px; }
 .prg-path.is-on { color: var(--accent-text); border-color: var(--accent-edge); }
@@ -206,3 +206,32 @@
 .prg-rec-main { cursor: pointer; display: flex; flex-direction: column; gap: 2px; min-width: 0; }
 .prg-rec-act { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
 .prg-rec-act .cap { flex: 1; min-width: 0; }
+
+/* ---------- W3-A: карточка сессии, «Кто идёт», части дня, лист фильтров ---------- */
+.prg-tags { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; margin-top: 4px; }
+.prg-fmt { display: inline-flex; align-items: center; min-height: 26px; padding: 2px 10px; border-radius: 999px; border: 1px solid var(--line); background: var(--surface-2); color: var(--ink); font-size: 12px; font-weight: 600; }
+.prg-lbl { display: inline-flex; align-items: center; gap: 5px; font-size: 12px; color: var(--ink-dim); }
+.prg-lbl i { width: 7px; height: 7px; border-radius: 50%; background: var(--accent-text); flex: none; }
+.prg-sub-more { color: var(--ink-dim); }
+/* «Кто идёт»: стопка аватаров до 6 по 28 px с перекрытием 8 px и «+N», число и «среди них…»,
+   ниже «С кем познакомиться» с причиной; нажатие — лист «Идут (N)» */
+.prg-goingbox { margin-top: 6px; }
+.prg-going { display: flex; align-items: center; gap: 8px; width: 100%; min-height: 40px; padding: 4px 8px 4px 2px; border: 0; border-radius: 12px; background: none; color: var(--ink); font: inherit; text-align: left; cursor: pointer; }
+.prg-going:active { background: var(--surface-2); }
+.prg-going-av .avatar { width: 28px; height: 28px; font-size: 10px; margin-left: -8px; border-width: 2px; }
+.prg-going-av .avatar:first-child { margin-left: 0; }
+.prg-going-plus { flex: none; min-width: 26px; height: 26px; border-radius: 999px; border: 1px solid var(--line); background: var(--surface-2); color: var(--ink-dim); font-size: 11.5px; font-weight: 700; display: inline-flex; align-items: center; justify-content: center; padding: 0 6px; margin-left: -8px; }
+.prg-going-n { font-size: 12.5px; color: var(--ink-dim); flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.prg-going-c { width: 15px; height: 15px; color: var(--ink-dim); flex: none; }
+.prg-gi-list { margin: 2px 0 0 34px; }
+.prg-gi { display: flex; flex-direction: column; gap: 1px; padding: 5px 0; }
+.prg-gi + .prg-gi { border-top: 1px solid var(--line); }
+.prg-gi-n { font-size: 13px; font-weight: 600; color: var(--ink); }
+.prg-gi-r { font-size: 12px; color: var(--ink-dim); }
+.prg-goingrow { display: flex; align-items: center; gap: 10px; padding: 8px 0; }
+.prg-goingrow + .prg-goingrow { border-top: 1px solid var(--line); }
+.prg-goingrow .grow { min-width: 0; }
+.prg-goingrow .avatar { width: 34px; height: 34px; font-size: 12px; }
+/* части дня в списке C1 */
+.prg-dp { font-size: 13px; font-weight: 700; color: var(--ink-dim); text-transform: uppercase; letter-spacing: .04em; margin: 14px 0 2px; }
+.prg-byday { min-height: 40px; }

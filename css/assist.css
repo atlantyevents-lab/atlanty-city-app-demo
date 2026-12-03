@@ -1,0 +1,102 @@
+/* Волна 3, пакет C: помощник «i», каталог КипяТОЛК, «Круг», консоль «База знаний» и «Флаги функций».
+   Токены — tokens.css; цели касания не меньше 44 px, чипы и пилюли 40 px при зазоре 8 px (D-58). Без эмодзи, баннеров и индиго. */
+
+/* ---------- строка поиска со значком «i» ---------- */
+.as-row { display: flex; align-items: center; gap: 8px; }
+.as-row > :first-child { flex: 1 1 auto; min-width: 0; }
+.as-i {
+  flex: 0 0 44px; width: 44px; height: 44px; padding: 0; border-radius: 50%;
+  display: inline-flex; align-items: center; justify-content: center; cursor: pointer;
+  border: 1px solid var(--accent-edge); background: var(--surface); color: var(--accent-text);
+  transition: background .15s, transform .15s;
+}
+.as-i .ic { width: 20px; height: 20px; }
+.as-i:active { transform: scale(.94); }
+.as-i:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
+
+/* ---------- лист «Что можно спросить» ---------- */
+.as-sheet { display: flex; flex-direction: column; gap: 10px; }
+.as-hint { font-size: 12.5px; color: var(--ink-dim); line-height: 1.45; }
+.as-ask { display: flex; gap: 8px; align-items: stretch; }
+.as-ask .input { flex: 1 1 auto; min-width: 0; min-height: 44px; }
+.as-send { flex: 0 0 auto; min-height: 44px; }
+.as-body { display: flex; flex-direction: column; gap: 4px; }
+.as-grp { margin-top: 6px; }
+.as-gt { font-size: 13px; font-weight: 700; color: var(--ink); margin: 6px 0 8px; }
+.as-pills { display: flex; flex-wrap: wrap; gap: 8px; }
+.as-pill { text-align: left; white-space: normal; line-height: 1.25; padding-top: 8px; padding-bottom: 8px; }
+.as-card { border: 1px solid var(--line); border-radius: var(--raw-radius-card, 20px); background: var(--card); padding: 14px 14px 10px; outline: none; }
+.as-answer { border-color: var(--accent-edge); }
+.as-q { font-size: 12.5px; font-weight: 600; color: var(--accent-text); margin-bottom: 6px; }
+.as-text { font-size: 14.5px; line-height: 1.5; color: var(--ink); }
+.as-line + .as-line { margin-top: 4px; }
+.as-src, .as-ver { font-size: 12px; color: var(--ink-dim); margin-top: 8px; }
+.as-ver { margin-top: 2px; }
+.as-acts { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; }
+.as-act { min-height: 44px; flex: 0 1 auto; }
+.as-back {
+  display: block; margin: 10px 0 0; min-height: 44px; padding: 0 4px; background: none; border: 0;
+  color: var(--accent-text); font: 600 13.5px var(--font-text); cursor: pointer; text-decoration: underline;
+}
+.as-unknown { border-style: dashed; }
+.as-ut { font-size: 15px; font-weight: 700; }
+.as-us { font-size: 13px; color: var(--ink-dim); margin: 6px 0 12px; line-height: 1.45; }
+.as-sent { display: inline-flex; align-items: center; gap: 6px; min-height: 44px; font-weight: 600; font-size: 13.5px; color: var(--ok); }
+.as-sent .ic { width: 18px; height: 18px; }
+
+/* ---------- каталог КипяТОЛК (H1, H2) ---------- */
+.kt-tools { display: flex; flex-direction: column; gap: 10px; margin: 0 0 6px; }
+.kt-kind { display: flex; gap: 8px; }
+.kt-kind .chip { flex: 1 1 0; justify-content: center; min-height: 44px; }
+.kt-filter { display: flex; gap: 8px; align-items: center; justify-content: space-between; }
+.kt-filter .btn { min-height: 44px; }
+.kt-rule { background: none; border: 0; padding: 0 4px; min-height: 44px; color: var(--accent-text); font: 600 13.5px var(--font-text); text-decoration: underline; cursor: pointer; }
+.kt-count { font-size: 12.5px; color: var(--ink-dim); }
+.kt-list { display: flex; flex-direction: column; gap: 12px; }
+.kt-co { display: block; width: 100%; text-align: left; padding: 14px; border-radius: var(--raw-radius-card, 20px); border: 1px solid var(--line); background: var(--card); cursor: pointer; color: var(--ink); font-family: var(--font-text); }
+.kt-co:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
+.kt-co-name { font-size: 16px; font-weight: 700; margin: 0 0 2px; }
+.kt-co-what { font-size: 13.5px; color: var(--ink-dim); margin-bottom: 6px; }
+.kt-co-stand { display: inline-flex; align-items: center; gap: 6px; font-size: 12.5px; color: var(--ink-dim); }
+.kt-co-stand .ic { width: 15px; height: 15px; }
+.kt-reason { font-size: 12.5px; color: var(--accent-text); margin-top: 8px; font-weight: 600; }
+.kt-offer { font-size: 13.5px; margin-top: 8px; line-height: 1.4; }
+.kt-offer b { display: block; font-size: 12px; color: var(--ink-dim); font-weight: 600; margin-bottom: 2px; }
+.kt-meta { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
+.kt-acts { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; }
+.kt-acts .btn { min-height: 44px; }
+.kt-pr { display: block; width: 100%; text-align: left; padding: 12px 14px; border-radius: var(--raw-radius-card, 20px); border: 1px solid var(--line); background: var(--card); color: var(--ink); cursor: pointer; font-family: var(--font-text); }
+.kt-pr-t { font-size: 15px; font-weight: 700; }
+.kt-pr-s { font-size: 12.5px; color: var(--ink-dim); margin-top: 2px; }
+.kt-wk { display: flex; align-items: center; gap: 10px; min-height: 44px; width: 100%; text-align: left; padding: 8px 0; background: none; border: 0; border-top: 1px solid var(--line); color: var(--ink); cursor: pointer; font-family: var(--font-text); }
+.kt-wk:first-of-type { border-top: 0; }
+.kt-wk .grow { flex: 1 1 auto; min-width: 0; }
+.kt-wk-t { font-size: 14px; font-weight: 600; }
+.kt-wk-s { font-size: 12px; color: var(--ink-dim); margin-top: 2px; }
+.kt-rule-sheet ol { margin: 8px 0 12px; padding-left: 20px; }
+.kt-rule-sheet li { font-size: 14px; line-height: 1.5; margin-bottom: 8px; }
+
+/* ---------- «Круг»: чип и лист настройки ---------- */
+.cr-chip { display: inline-flex; align-items: center; gap: 6px; min-height: 40px; padding: 0 6px 0 14px; border-radius: 999px; border: 1px solid var(--accent-edge); background: color-mix(in srgb, var(--accent-solid) 14%, var(--surface)); color: var(--ink); font: 600 13px var(--font-text); }
+.cr-chip button { width: 40px; height: 40px; border: 0; background: none; color: var(--ink); cursor: pointer; display: inline-flex; align-items: center; justify-content: center; border-radius: 50%; padding: 0; }
+.cr-chip button .ic { width: 16px; height: 16px; }
+.cr-chip-open { padding-right: 14px; cursor: pointer; background: var(--surface); border-style: dashed; border-color: var(--line); color: var(--ink-dim); font-weight: 500; }
+.cr-bar { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin: 0 0 8px; }
+.cr-thin { padding: 14px; border: 1.5px dashed var(--line); border-radius: var(--raw-radius-card, 20px); text-align: center; margin: 8px 0; }
+.cr-thin .t { font-size: 14px; font-weight: 700; }
+.cr-thin .s { font-size: 12.5px; color: var(--ink-dim); margin: 4px 0 10px; line-height: 1.45; }
+.cr-sheet .cap { margin: 4px 0 8px; }
+.cr-opts { display: flex; flex-wrap: wrap; gap: 8px; }
+.cr-note { font-size: 12.5px; color: var(--ink-dim); line-height: 1.45; margin: 8px 0 12px; }
+
+/* ---------- консоль: «База знаний» и «Флаги функций» ---------- */
+.kbc-tbl td, .kbc-tbl th { vertical-align: top; }
+.kbc-q { font-weight: 600; font-size: 13.5px; }
+.kbc-ref { font-size: 12px; color: var(--ink-dim); word-break: break-word; }
+.kbc-grp { font-size: 12px; color: var(--ink-dim); }
+.kbc-off { opacity: .55; }
+.kbc-flag { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 56px; padding: 8px 0; border-top: 1px solid var(--line); }
+.kbc-flag:first-child { border-top: 0; }
+.kbc-flag .grow { flex: 1 1 auto; min-width: 0; }
+.kbc-flag-t { font-size: 14px; font-weight: 600; }
+.kbc-flag-s { font-size: 12.5px; color: var(--ink-dim); margin-top: 2px; line-height: 1.4; }
