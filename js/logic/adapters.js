@@ -163,6 +163,11 @@
     p.businesses = businessesOf(own.businesses);
     p.circle = normCircle(own.circle);
     p.showScale = own.showScale === true;
+    /* RW-PROF-09, RW-CIRC-04: расхождение заявленного диапазона с открытыми данными (FIX.scaleGapOf, волна 4); у кандидата «Круга» вес снижается */
+    if (typeof FIX.scaleGapOf === 'function') {
+      var gap = FIX.scaleGapOf(p.id);
+      if (gap !== null && gap !== undefined) { p.scaleGap = gap; }
+    }
     p.showAttendance = own.showAttendance === true;
     p.discoverable = typeof own.discoverable === 'boolean' ? own.discoverable : true;
     p.acceptsRequests = typeof own.acceptsRequests === 'boolean' ? own.acceptsRequests : (isMe ? true : acceptsByWindows(ext));

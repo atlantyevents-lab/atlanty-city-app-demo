@@ -13,10 +13,15 @@
   var SEED = 'atlanty-demo-v4';
 
   function build() {
+    var meetSt = L.meet.fromFixtures.createState(SEED);
+    /* демо-записи встреч и знакомств (fx_meet4.js): заявки, встреча-«held», «Свободен сейчас» */
+    if (F.MEET4 && F.MEET4.seed) { try { F.MEET4.seed(meetSt); } catch (e) { /* демо-данные не критичны для остальных состояний */ } }
     var feed = L.feed.createState(SEED);
     try { L.feed.load(feed, L.feed.fromFixtures(F).posts); } catch (e) { /* записи ленты не обязательны для остальных состояний */ }
+    /* начальная очередь модерации демо (fx_feed.js): записи на проверке и жалобы со сроками ответа */
+    if (F.feedSeed) { try { F.feedSeed(feed); } catch (e) { /* очередь демо не критична для остальных состояний */ } }
     return {
-      meet: L.meet.fromFixtures.createState(SEED),
+      meet: meetSt,
       feed: feed,
       track: L.track.create({ max: 500 }),
       ledger: L.points.createLedger()
@@ -24,15 +29,24 @@
   }
 
   var S4 = F.S4 = build();
+  S4.alerts = []; S4.pointsLog = []; S4.pointsSeeded = false; S4.pointsBuys = 0; S4.gatherSeeded = false; S4.gatherPath = {};
 
   S4.tick = function () {
     var now = L.time.now();
     L.meet.tick(S4.meet, now);
     L.feed.expire(S4.feed, now);
+    if (L.gather && L.flags.get('gather_table')) { try { L.gather.tick(S4.meet, now); if (F.GATHER) { F.GATHER.sync(); } } catch (e) { /* пилот столов не должен ломать пересчёт сроков */ } }
+    /* оповещение дежурному о каждом просроченном элементе очереди модерации — один раз (DEV-05 6.5); журнал оповещений — S4.alerts */
+    if (L.moderation && L.moderation.tick) {
+      var r = L.moderation.tick(S4.feed, now);
+      if (r && r.alerts && r.alerts.length) {
+        S4.alerts = (S4.alerts || []).concat(r.alerts.map(function (a) { return { at: now, to: a.to, template: a.template, itemId: a.itemId, source: a.source, overdueMin: a.overdueMin }; }));
+      }
+    }
   };
   S4.reset = function () {
     var s = build();
-    S4.meet = s.meet; S4.feed = s.feed; S4.track = s.track; S4.ledger = s.ledger;
+    S4.meet = s.meet; S4.feed = s.feed; S4.track = s.track; S4.ledger = s.ledger; S4.alerts = []; S4.pointsLog = []; S4.pointsSeeded = false; S4.pointsBuys = 0; S4.gatherSeeded = false; S4.gatherPath = {};
   };
 
   F.track = function (name, props) {

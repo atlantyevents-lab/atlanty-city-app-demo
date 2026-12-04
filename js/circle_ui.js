@@ -29,13 +29,17 @@
   /* фильтр списка id: круг не действует, пока подходящих меньше circle.min_group (thin) — тогда видны все и показывается сообщение */
   function filter(ids) {
     ids = (ids || []).slice();
-    if (!active()) { return { ids: ids, hidden: 0, thin: false, effective: false }; }
+    if (!active()) { return { ids: ids, hidden: 0, thin: false, effective: false, lowered: [] }; }
     var cands = ids.map(function (id) { return F.logic.profileOf(id); }).filter(Boolean);
     var r = C.apply(F.logic.profileOf('me'), cands, settings(), F.logic.params);
-    if (!r.effective) { return { ids: ids, hidden: 0, thin: !!r.thin, effective: false }; }
-    var vis = {};
+    if (!r.effective) { return { ids: ids, hidden: 0, thin: !!r.thin, effective: false, lowered: [] }; }
+    var vis = {}, low = {};
     r.visible.forEach(function (id) { vis[id] = true; });
-    return { ids: ids.filter(function (id) { return id === 'me' || vis[id] === true; }), hidden: r.hidden, thin: false, effective: true };
+    (r.lowered || []).forEach(function (id) { low[id] = true; });
+    /* порядок входа сохраняется; записи со сниженным весом (расхождение с открытыми данными) идут после остальных */
+    var keep = ids.filter(function (id) { return id === 'me' || vis[id] === true; });
+    var out = keep.filter(function (id) { return !low[id]; }).concat(keep.filter(function (id) { return low[id]; }));
+    return { ids: out, hidden: r.hidden, thin: false, effective: true, lowered: r.lowered || [] };
   }
   function predicate(ids) {
     var f = filter(ids), set = {};

@@ -139,6 +139,7 @@
   D.action('m3-send', () => {
     const st = D.st('M3');
     st.sent = true;
+    if (F.POINTS) { Object.keys(st.val || {}).forEach(id => { if (st.val[id] && st.val[id].stars) { try { F.POINTS.rated(id); } catch (e) { /* пилот баллов не должен ломать отправку оценок */ } } }); }
     rr('Оценки отправлены — спасибо!');
   });
 

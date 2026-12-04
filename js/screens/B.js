@@ -914,7 +914,8 @@
   /* ================= B3 «Настройки уведомлений» ================= */
   const CH = ['wp', 'tg', 'sms', 'em'];
   const CH_RU = ['Web Push', 'Telegram', 'SMS', 'E-mail'];
-  const NAME_SHORT = { path: 'Мой путь', feed: 'Лента', chat: 'Чаты встреч' };
+  const NAME_SHORT = { path: 'Мой путь', feed: 'Лента', chat: 'Чаты встреч', mreq: 'Заявки на встречи', mrem: 'Напоминание о заявке', mauto: 'Автоотказ: день занят',
+    resp: 'Отклики и знакомства', help: 'Подсказки «Могу помочь»', coffee: 'Кофе рядом', dayc: 'Подтверждение дня', mod: 'Решение модератора' };
   const MAIN = { ann: 'Telegram', 'rem-s': 'Web Push', meet: 'Web Push', 'rem-m': 'Web Push', prog: 'Web Push', code: 'SMS', urgent: 'Web Push + Telegram' };
   function notifTypes() {
     const extra = (F.PATH_NOTIF_TYPES || []).map(t => ({ id: t.id, name: t.name, def: t.def, extra: true, main: t.main, hint: t.hint, sample: t.sample }));

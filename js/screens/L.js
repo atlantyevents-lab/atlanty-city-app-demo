@@ -913,9 +913,17 @@
           '<div class="r-sub cab-sub1">' + esc(b.hint || '') + '</div><div class="r-sub cab-sub1">' + (en ? 'Выключите: ' : 'Включите: ') + pv + '</div></div>' +
           (en ? tag('включён', 'ok') : tag('выключен')) + '</button>';
       }).join('');
+      /* RW-PROF-09, D-76: расхождение масштаба с открытыми данными — подсказка без плашек «проверено»; диапазон и оценку не показываем */
+      const od = F.openDataHint ? F.openDataHint('me') : { mismatch: false };
+      const scaleHint = od.mismatch
+        ? '<div class="card cab-scalehint" data-scale-hint><div class="r-title">Уточните масштаб</div>' +
+          '<div class="r-sub">Открытые данные по ИНН расходятся с вашим диапазоном выручки на ' + od.gap + ' ' + D.plural(od.gap, ['диапазон', 'диапазона', 'диапазонов']) +
+          '. Проверьте выбор: от него зависит, в какой «Круг» вы попадаете. Диапазон остаётся у вас, другим он не показывается.</div>' +
+          '<button class="btn btn-secondary btn-sm" data-act="l7-edit" data-arg="scale">Уточнить масштаб</button></div>'
+        : '';
       return '<div class="scr">' +
         D.head({ back: 'L0', eyebrow: 'Кабинет', title: 'Профиль', sub: esc(ME.name) + ' · ' + esc(ME.company), paren: paren('видимость решаете вы, поле за полем') }) +
-        '<div class="cab-body">' +
+        '<div class="cab-body">' + scaleHint +
         '<div class="card cab-pfill"><div class="cab-me-top">' + avatar(ME.name, 'l accent') +
         '<div class="grow cab-me-txt"><span class="r-title">Профиль заполнен на <b class="cab-pct">' + fill.pct + '%</b></span>' +
         '<div class="progress" aria-hidden="true"><i style="width:' + fill.pct + '%"></i></div>' +

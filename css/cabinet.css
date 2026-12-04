@@ -343,3 +343,7 @@
 
 /* невыбранные чипы читаются наравне с выбранными: текст основного цвета, граница заметнее */
 .cab-chips .chip:not(.on), .cab-rem-c .chip:not(.on), .cab-m2chips .chip:not(.on), .cab-m3tags .chip:not(.on) { color: var(--ink); border-color: var(--ink-dim); }
+
+/* L7: подсказка «Уточните масштаб» (RW-PROF-09, волна 4) */
+.cab-scalehint { display: flex; flex-direction: column; gap: 8px; padding: 14px 16px; border: 1px solid var(--accent-edge); }
+.cab-scalehint .btn { align-self: flex-start; min-height: 40px; }

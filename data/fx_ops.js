@@ -4,7 +4,7 @@
    Содержимое:
      SHIFTS, VOLUNTEERS, HALL_ASSIGN, HALL_IDS, O5_ME — смены и волонтёры-админы залов (D-48, FR-CHK-07), двое на смену;
      HALL_FLOW, HALL_GUESTS — вход и выход из залов (счётчик «в зале сейчас» = входы минус выходы), гости для сканера O5;
-     MOD_ROLES, MOD_QUEUE, MOD_REASONS, AUDIT — модерация ленты, интро и чатов (D-33, D-54, FR-ADM-07);
+     MOD_ROLES, MOD_QUEUE, MOD_REASONS, AUDIT — модерация: роли, прежняя очередь чатов, причины, журнал аудита (D-33, D-54, FR-ADM-07); очередь ленты — FIX.S4.feed (fx_feed.js, W4-B3);
      AI_MODES, AI_TOTAL — девять режимов ИИ (FR-ADM-09, FR-AI-05…09), бюджет и стоимость не заданы;
      PARAMS_V3, B2B_ZONE — параметры новых модулей (FR-ADM-08) и нетворкинг-зона B2B (D-55);
      ONB_FUNNEL, PF — воронка входа (FR-ANL-10) и план-факт путей (FR-ANL-07);
@@ -113,38 +113,22 @@
 
   var MOD_ROLES = [
     { id: 'chief', name: 'Главный модератор', sees: 'feed',
-      note: 'Один на фестиваль. Видит очередь ленты и интро и жалобы на записи.' },
+      note: 'Один на фестиваль. Видит очередь ленты: жалобы, первые записи, фото, автофильтр, записи компаний.' },
     { id: 'duty', name: 'Дежурный', sees: 'feed',
-      note: 'Из команды организаторов. Те же очередь и действия, что у главного модератора.' },
+      note: 'Из команды организаторов. Те же очередь и действия, что у главного модератора; запись, которую взял один, второй не решает.' },
     { id: 'chats', name: 'Группа админов чатов', sees: 'chat',
       note: 'Назначается отдельно. Видит только чаты встреч; очередь ленты ей недоступна.' }
   ];
+  /* причины для жалоб и решений по чатам; решения по записям ленты берут шаблоны отказов из FIX.logic.moderation.TEMPLATES */
   var MOD_REASONS = {
-    feed: ['Реклама в интро', 'Внешняя ссылка или телефон', 'Нет срока или условий предложения', 'Утверждение без источника', 'Другое'],
     chat: ['Реклама', 'Оскорбление', 'Спам', 'Другое']
   };
 
-  /* area: feed — очередь главного модератора и дежурного; chat — очередь группы админов чатов.
-     kind: ad — пост экспонента до публикации (премодерация); intro — первое интро автора до публикации;
-           complaint — жалоба на уже опубликованную запись (postId из FEED_POSTS);
-           chat-msg — жалоба на сообщение чата, chat-user — жалоба на участника чата (chatId и msg из CHATS).
-     status: pending — ждёт решения; approved — одобрено; returned — возвращено с причиной; removed — удалено с уведомлением.
-     Для чатов решение хранится в status: done, в act — выбранное действие. */
+  /* Очередь чатов (area: chat — группа админов чатов). Очередь ленты (жалобы на записи, первые записи, фото, автофильтр, записи компаний)
+     лежит в FIX.S4.feed.modQueue и создаётся feed.create и moderation.report (fx_feed.js, feedSeed).
+     kind: chat-msg — жалоба на сообщение чата, chat-user — жалоба на участника чата (chatId и msg из CHATS).
+     status: pending — ждёт решения; done — решено, в act — выбранное действие. */
   var MOD_QUEUE = [
-    { id: 'mq01', area: 'feed', kind: 'ad', exh: 'ex02', subject: 'company', tag: 'Решения для роста бизнеса', time: '10:48', status: 'pending',
-      text: 'КлиентПоток разбирает воронку B2B-продаж на стенде Б-04: приносите свои цифры по этапам, и мы покажем, где теряются заявки. Разбор занимает 20 минут, запись у стенда.' },
-    { id: 'mq02', area: 'feed', kind: 'ad', exh: 'ex06', subject: 'person', tag: 'Решения для роста бизнеса', time: '10:31', status: 'pending',
-      text: 'Павел Нестеров, руководитель внедрений «ИнтеллектОпс», в 16:30 показывает на стенде А-20, как автоматизировать приём заявок без найма людей. Принесите описание своего процесса, разберём его на месте.' },
-    { id: 'mq03', area: 'feed', kind: 'ad', exh: 'ex11', subject: 'company', tag: 'Решения для роста бизнеса', time: '10:12', status: 'pending',
-      text: 'Логистик Про считает доставку по вашему маршруту на стенде Б-09 в Зоне 1: приносите адреса и объёмы, расчёт готов за 15 минут. По итогам вы получите сравнение трёх вариантов.' },
-    { id: 'mq04', area: 'feed', kind: 'intro', person: 'p07', tags: [], time: '10:55', status: 'pending',
-      text: 'Виктория, детский центр «Радуга», двенадцать филиалов. Ищу CRM для записи детей и учёта абонементов, хочу сверить опыт с теми, кто уже внедрял такую систему.' },
-    { id: 'mq05', area: 'feed', kind: 'intro', person: 'p10', tags: ['#запрос'], time: '10:37', status: 'pending',
-      text: 'Ищу агротех-проекты для инвестиций и пилот на полях юга: готов дать площадку и данные по дронам. Подробности расскажу на встрече.' },
-    { id: 'mq06', area: 'feed', kind: 'complaint', postId: 'fp11', reason: 'Реклама', count: 2, time: '10:20', status: 'pending',
-      text: 'Похоже на рекламу услуг компании.' },
-    { id: 'mq07', area: 'feed', kind: 'complaint', postId: 'fp08', reason: 'Другое', count: 1, time: '09:52', status: 'pending',
-      text: 'Утверждение «в три раза» дано без источника.' },
     { id: 'mc01', area: 'chat', kind: 'chat-msg', chatId: 'ch01', msg: 4, reason: 'Реклама', time: '10:44', status: 'pending', act: null },
     { id: 'mc02', area: 'chat', kind: 'chat-msg', chatId: 'ch02', msg: 2, reason: 'Реклама', time: '10:26', status: 'pending', act: null },
     { id: 'mc03', area: 'chat', kind: 'chat-user', chatId: 'ch03', person: 'p06', reason: 'Спам', time: '09:58', status: 'pending', act: null }
@@ -160,14 +144,14 @@
     return e;
   }
   function seedAudit() {
-    var posts = (FIX.FEED_POSTS || []).filter(function (p) { return p.kind === 'ad'; });
-    posts.sort(function (a, b) { return t2m(a.time) - t2m(b.time); });
+    var posts = (FIX.FEED_POSTS || []).filter(function (p) { return p.type === 'company'; });
+    posts.sort(function (a, b) { return (a.createdAt || 0) - (b.createdAt || 0); });
     posts.forEach(function (p) {
-      var ex = p.author.type === 'partner'
-        ? (FIX.PARTNERS || []).filter(function (x) { return x.id === p.author.ref; })[0]
-        : FIX.exhibitor(p.author.ref);
+      var pt = p.packageId === 'partner'
+        ? (FIX.PARTNERS || []).filter(function (x) { return x.id === p.authorId; })[0]
+        : FIX.exhibitor(p.authorId);
       AUDIT.unshift({ t: p.time, who: 'Главный модератор',
-        what: 'Одобрен пост «' + (ex ? ex.name : p.author.ref) + '» ' + (p.author.type === 'partner' ? 'партнёра' : p.subject === 'person' ? 'о человеке' : 'о компании'),
+        what: 'Одобрен пост «' + (pt ? pt.name : p.authorId) + '» ' + (p.packageId === 'partner' ? 'партнёра' : p.subject === 'person' ? 'о человеке' : 'о компании'),
         reason: '', before: 'на проверке', after: 'опубликован' });
     });
     AUDIT.unshift({ t: '09:50', who: 'Дежурный', what: 'Возвращён пост «ЭнергоЭффект» о компании',

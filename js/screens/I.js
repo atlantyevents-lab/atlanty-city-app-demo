@@ -186,8 +186,8 @@
   function meetState(pe) {
     const P = F.PPL;
     if (!pe || !P || !P.store) return { k: 'ok' };
-    const m = (P.store.meets || []).find(x => x.who && x.who.type === 'person' && x.who.id === pe.id && (x.status === 'pending' || x.status === 'confirmed'));
-    if (m) return { k: 'have', m };
+    const m = P.liveWith ? P.liveWith(pe.id) : null;
+    if (m && (m.status === 'pending' || m.status === 'confirmed' || m.status === 'held')) return { k: 'have', m };
     if (!P.suggest(pe.id)) return { k: 'none' };
     return { k: 'ok' };
   }
@@ -745,12 +745,35 @@
     const x = (X.posts[X.pack] || []).find(v => v.id === id);
     if (!x) return;
     if (a === 'ok') {
-      x.status = 'published'; x.time = time; x.hist.push([time, 'опубликован']);
-      if (!x.feed && F.FEED_POSTS) {
-        const fid = 'fpx' + (++X.seq);
-        F.FEED_POSTS.unshift({ id: fid, kind: 'ad', author: { type: 'exhibitor', ref: EXID }, tags: ['Решения для роста бизнеса'], time, ago: 0,
-          link: 'H2/' + EXID, subject: x.slot, text: x.text });
-        x.feed = fid;
+      /* запись компании — через feed.create над FIX.S4.feed (B2): проверка менеджера Экспо — это очередь
+         company_pre; одобрение здесь = moderation.decide(approve), который публикует запись и закрывает элемент очереди */
+      const PKG = { 'Премиум': 'premium', 'Экспо+': 'expo_plus', 'Экспо': 'expo' };
+      const now = (F.logic && F.logic.time) ? F.logic.time.now() : 3550;
+      const author = { id: EXID, kind: 'company', companyId: EXID, packageId: PKG[X.pack] || 'premium' };
+      /* квоту пакета (D-62) здесь считает кабинет по записям выбранного демо-пакета (X.posts); квота ленты считает записи ex01 реального пакета
+         «Премиум», поэтому для демо-переключателя пакетов она отключена параметром feed.company_quota */
+      const cabinetQuota = { get: k => (k === 'feed.company_quota' ? { expo: 99, expo_plus: 99, premium: 99, partner: 99 } : F.logic.params.get(k)) };
+      const cr = x.feed ? { ok: true, post: F.post(x.feed) } : (F.feedCreatePost ? F.feedCreatePost({ type: 'company', text: x.text }, author, { params: cabinetQuota }) : { ok: false, code: 'no_state' });
+      if (!cr.ok) {
+        const WHY = { quota_exceeded: 'Лимит записей компании по пакету исчерпан', contains_phone: 'В тексте телефон: контакты открываются после знакомства',
+          contains_email: 'В тексте e-mail: контакты открываются после знакомства', contains_link: 'В записи нельзя внешние ссылки',
+          contains_handle: 'В записи нельзя имя пользователя', profanity: 'В записи недопустимая лексика', price_in_pitch: 'В питче нельзя цены и промокоды',
+          daily_limit: 'Лимит записей в сутки исчерпан', too_long: 'Текст слишком длинный', required_missing: 'Не заполнены обязательные поля' };
+        x.status = 'returned'; x.reason = WHY[cr.code] || 'Запись не прошла проверку ленты'; x.hist.push([F.NOW.time, 'возвращён: ' + x.reason]);
+        D.toast('Пост возвращён: ' + x.reason);
+        D.rerender(); return;
+      }
+      x.status = 'published'; x.time = F.NOW.time; x.hist.push([F.NOW.time, 'опубликован']);
+      const p = cr.post;
+      if (p) {
+        p.subject = x.slot; p.paid = true; p.link = 'H2/' + EXID;
+        x.feed = p.id;
+        if (cr.item && F.S4 && F.logic && F.logic.moderation) {
+          try {
+            const mr = F.logic.moderation.decide(F.S4.feed, cr.item.id, 'approve', { by: 'manager', now: now });
+            if (mr && mr.ok && mr.ae && F.track) { try { F.track(mr.ae.name, mr.ae.props); } catch (e) { /* событие не критично */ } }
+          } catch (e) { /* очередь — лучшее усилие: запись уже создана */ }
+        }
       }
       D.toast('Пост одобрен и опубликован в ленте');
     } else {

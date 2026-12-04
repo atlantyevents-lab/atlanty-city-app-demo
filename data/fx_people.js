@@ -187,6 +187,12 @@
   var GOALS_OPEN = ['p01', 'p02', 'p05', 'p06', 'p08', 'p10', 'p12', 'p14', 'p19', 'p20', 'p23', 'p24'];
   GOALS_OPEN.forEach(function (id) { EXT[id].vis.seek = 'all'; });
 
+  /* «Круг» по масштабу (RW-CIRC-03, RW-LEG-06): масштаб участвует в подборе круга только у тех, кто включил «Показывать мой масштаб при подборе круга».
+     Здесь согласились четырнадцать человек: десять в диапазонах s3 и выше (зрителю с s3 «мой масштаб и выше» даёт ровно порог circle.min_group)
+     и четверо ниже; «только мой масштаб» (s3) даёт четверых — меньше порога, круг не действует и показывается «в этом круге мало участников». */
+  var SCALE_OPEN = ['p01', 'p02', 'p05', 'p08', 'p12', 'p18', 'p19', 'p20', 'p23', 'p24', 'p03', 'p06', 'p14', 'p21'];
+  SCALE_OPEN.forEach(function (id) { EXT[id].showScale = true; });
+
   /* Окна на завтра (28.02): ближайшие свободные окна, когда все сегодняшние пересекаются с «Мой путь». Те, у кого нет окон
      сегодня (p04, p07, p11, p16, p22), не принимают встречи и завтра. Данные демонстрационные. */
   var AVAIL2 = {
@@ -300,15 +306,8 @@
       greeting: 'Марина, хочу показать нашу задачу по клиентскому кабинету.' }
   ];
 
-  /* Встречное время для G5: Михаил Орлов предложил другое время на 13:00 (mt1) */
-  var COUNTER = {
-    meetId: 'mt1', who: 'p12', orig: { start: '13:00', place: 'Бизнес-лаунж · Магнолия, 9-й этаж' },
-    proposals: [
-      { start: '12:30', place: 'Бизнес-лаунж · Магнолия, 9-й этаж', table: null, note: 'окно свободно у вас обоих, до встречи вы успеете выйти из зала' },
-      { start: '13:30', place: 'Нетворкинг-зона B2B', table: 18, note: 'после обеда, стол свободен' },
-      { start: '15:30', place: 'Нетворкинг-зона B2B', table: 7, note: 'после вашей встречи в 14:30, переход заранее посчитан' }
-    ]
-  };
+  /* Встречное время (G5) и лимиты заявок с W4 считает модуль FIX.logic.meet: counter(), contactCheck(),
+     pendingOut, deadline. Константы REQ_TTL_H / INCOMING_TTL / COUNTER / LIMITS сняты. */
 
   /* Договорённости (G9): initiator me или идентификатор человека; status: wait — ждёт подтверждения второй стороны,
      you — ждёт вашего подтверждения, done — согласовано обеими сторонами. Срок по умолчанию — 3 дня (MEET_OUTCOME.dueInDays). */
@@ -339,10 +338,8 @@
     { id: 'c5', pid: 'p02', tag: 'meet', note: 'приглашённый покупатель, упаковка и логистика', when: '27.02, Комната сделок', remind: 'написать 03.03' }
   ];
 
-  /* Заявки на знакомство: срок жизни, часы до истечения (D-47 и FR-PPL-03: заявка живёт 12 часов) */
-  var REQ_TTL_H = 12;
-  var INCOMING_TTL = { r1: 'осталось 9 ч 20 мин', r2: 'осталось 4 ч 30 мин', r3: 'принята' };
-  var LIMITS = { outPending: 5, inDay: 4, reasonMax: 280, reasonMin: 10, holdSec: 120 };
+  /* Сроки заявок, лимиты и встречное время с W4 — в модуле FIX.logic.meet (params + contactCheck).
+     Здесь остаются только данные раздела «Участники». */
 
   /* ================= помощники ================= */
 
@@ -356,9 +353,11 @@
   function companyOf(id) { return FIX.companyOfPerson(id) || null; }
   function productsOf(id) { var c = companyOf(id); return c ? FIX.productsOf(c.id) : []; }
 
-  /* mutable-состояние сессии: общее для экранов F и G */
+  /* mutable-состояние сессии: общее для экранов F и G.
+     Встречи с людьми (person) с W4 живут в FIX.S4.meet (модуль FIX.logic.meet), здесь остаются
+     только не-person брони старого хранилища (стенд экспонента mt2, ментор mt3). */
   var store = {
-    meets: MEETS.map(function (m) { return Object.assign({}, m); }),
+    meets: MEETS.filter(function (m) { return !(m.who && m.who.type === 'person'); }).map(function (m) { return Object.assign({}, m); }),
     out: [],            /* новые исходящие заявки на знакомство: {id, to, reason, status, at} */
     inPath: {},         /* pid → { time, id } добавлено в «Мой путь» */
     invited: {},        /* pid → true: приглашён на кофе */
@@ -373,26 +372,90 @@
     seq: 10
   };
 
-  /* число входящих заявок, ждущих ответа */
-  function inboxNew() {
-    return FIX.INCOMING_REQS.filter(function (r) { return r.status === 'new' && !store.inDec[r.id]; }).length;
+  /* ---------- встречи и заявки v4 ----------
+     Живое состояние — FIX.S4.meet (модуль FIX.logic.meet для заявок/встреч и FIX.logic.intro для знакомств).
+     Ниже — compat-помощники в старых форматах, которые читают экраны F/G/H/I/J. */
+  function M4() { return FIX.MEET4 || null; }
+  function S4S() { return FIX.S4 && FIX.S4.meet ? FIX.S4.meet : null; }
+  function TT() { return FIX.logic && FIX.logic.time; }
+  function absMeta(a) { var p = TT().parse(a); return { day: p.day, time: p.time }; }
+  function overlapAbs(s1, e1, s2, e2) { return s1 < e2 && s2 < e1; }
+
+  /* встреча/заявка meet.js → старый вид { id, day, start 'HH:MM', dur, status, who, place, table } для compat-кода */
+  function entToOld(m) {
+    var w = absMeta(m.start), other = '';
+    (m.parties || []).forEach(function (x) { if (x !== 'me') { other = x; } });
+    var st = m.state === 'scheduled' ? 'confirmed' : (m.state === 'held' ? 'held' : 'cancelled');
+    return { id: m.id, kind: 'meet', who: { type: 'person', id: other }, day: w.day, start: w.time,
+      dur: Math.max(15, Math.round((m.end - m.start) / 60)), status: st,
+      place: M4() ? M4().placeOf(m) : '', space: '', table: m.tableNo != null ? m.tableNo : null,
+      source: '', greeting: '', raw: m };
   }
-  /* сколько входящих принято сегодня: уже принятые в списке (статус done) плюс принятые в демо; в списке «Ранее» столько же строк */
+  function reqToOld(r) {
+    var w = r.windows && r.windows[0] ? absMeta(r.windows[0].start) : { day: (FIX.NOW && FIX.NOW.day) || '27.02', time: '12:00' };
+    var place = '';
+    if (w && r.windows && r.windows[0]) {
+      var w0 = r.windows[0];
+      place = w0.mode === 'table' ? (M4() ? M4().spaceName(w0.spaceId || '') : '') + (w0.tableNo != null ? ', стол ' + w0.tableNo : '') : 'по месту';
+    }
+    return { id: r.id, kind: 'meet', who: { type: 'person', id: r.from === 'me' ? r.to : r.from }, day: w.day, start: w.time,
+      dur: 30, status: 'pending', place: place, space: '', table: null, source: M4() ? M4().srcText(r.source) : '', greeting: r.reason, raw: r };
+  }
+  /* живое состояние meet.js готово (в тестах модулей S4 может не быть — тогда compat-помощники пустые) */
+  function meetReady() { return !!(M4() && S4S()); }
+  /* ближайшая по времени живая сущность с человеком: подтверждённая/состоявшаяся встреча или открытая заявка */
+  function liveWith(pid) {
+    var m4 = M4(); if (!meetReady()) { return null; }
+    var ms = m4.meetings().filter(function (x) { return x.other === pid && (x.state === 'scheduled' || x.state === 'held'); });
+    if (ms.length) { return entToOld(ms[0].m); }
+    var rs = m4.requests('in').concat(m4.requests('out')).filter(function (x) { return x.other === pid && (x.state === 'sent' || x.state === 'opened'); });
+    if (rs.length) { return reqToOld(rs[0].r); }
+    return null;
+  }
+  /* псевдо-встреча старого вида, занимающая окно day+label: встречи meet.js (scheduled/held) и открытые заявки со мной */
+  function meet4At(day, label, dur) {
+    var st = S4S(); if (!st || !TT()) { return null; }
+    var s = TT().abs(day, label), e = s + (dur || 30), i, m, r, w;
+    for (i = 0; i < st.meetings.length; i++) {
+      m = st.meetings[i];
+      if (m.state !== 'scheduled' && m.state !== 'held') { continue; }
+      if (m.parties.indexOf('me') < 0) { continue; }
+      if (overlapAbs(s, e, m.start, m.end)) { return entToOld(m); }
+    }
+    for (i = 0; i < st.requests.length; i++) {
+      r = st.requests[i];
+      if (r.state !== 'sent' && r.state !== 'opened') { continue; }
+      if (r.from !== 'me' && r.to !== 'me') { continue; }
+      for (var j = 0; j < (r.windows || []).length; j++) {
+        w = r.windows[j];
+        if (overlapAbs(s, e, w.start, w.end)) { return reqToOld(r); }
+      }
+    }
+    return null;
+  }
+
+  /* число входящих заявок и знакомств, ждущих ответа (заявки на встречу + интро) */
+  function inboxNew() {
+    var m4 = M4();
+    return meetReady() ? m4.inboxNew() + m4.introNew() : 0;
+  }
+  /* принято сегодня входящих заявок на знакомство (ответы «replied» в intro.box) */
   function inAccepted() {
-    var n = FIX.INCOMING_REQS.filter(function (r) { return r.status === 'done'; }).length;
-    Object.keys(store.inDec).forEach(function (k) { if (store.inDec[k] === 'accepted') { n++; } });
-    return n;
+    var m4 = M4();
+    if (!meetReady()) { return 0; }
+    return m4.introsIn().filter(function (x) { return x.state === 'replied'; }).length;
   }
 
   function overlap1(s1, d1, s2, d2) { return s1 < s2 + d2 && s2 < s1 + d1; }
-  /* встречи, занимающие время (без отменённых), на день */
+  /* встречи, занимающие время (без отменённых), на день: старое хранилище + meet.js */
   function meetAt(day, label, dur) {
     var s = toMin(label);
     for (var i = 0; i < store.meets.length; i++) {
       var m = store.meets[i];
       if (m.day === day && m.status !== 'cancelled' && overlap1(s, dur || 30, toMin(m.start), m.dur || 30)) { return m; }
     }
-    return null;
+    var m4 = meet4At(day, label, dur);
+    return m4;
   }
   /* принятые и записанные пункты «Мой путь» (accepted, booked, done), кроме дел из пяти минут: окно, которое с ними пересекается, занято */
   var FIRM = { accepted: 1, booked: 1, done: 1 };
@@ -414,51 +477,66 @@
   }
   /* прежний вид: занятость сегодняшних окон встречами по времени начала (для совместимости) */
   function meBusy() {
-    var out = {};
+    var out = {}, day = (FIX.NOW && FIX.NOW.day) || '27.02';
     store.meets.forEach(function (m) {
-      if (m.day === '27.02' && m.status !== 'cancelled') { out[m.start] = m; }
+      if (m.day === day && m.status !== 'cancelled') { out[m.start] = m; }
     });
+    var st = S4S();
+    if (st) {
+      st.meetings.forEach(function (m) {
+        if (m.state !== 'scheduled' && m.state !== 'held') { return; }
+        var w = absMeta(m.start);
+        if (w.day === day && m.parties.indexOf('me') >= 0) { out[w.time] = entToOld(m); }
+      });
+    }
     return out;
   }
+  /* ожидающие исходящие заявки на встречу (meet.outbound_pending_max) — числом, как раньше */
   function pendingOut() {
-    var n = FIX.OUTGOING_REQS.filter(function (r) { return r.status === 'pending' && !(store.withdrawn || {})[r.id]; }).length;
-    n += store.out.filter(function (r) { return r.status === 'pending'; }).length;
-    n += store.meets.filter(function (m) { return m.status === 'pending' && m.day >= '27.02'; }).length;
-    return n;
+    var m4 = M4();
+    return meetReady() ? m4.pendingOut().count : 0;
   }
-  /* число входящих заявок, ждущих ответа: берётся и решение из F4, и базовые данные */
+  /* статус моей заявки к человеку: встреча (sent/opened → pending, accepted, declined) или знакомство (sent/read → pending, replied → accepted, declined) */
   function reqStatus(pid) {
-    var i, r;
-    for (i = 0; i < store.out.length; i++) { if (store.out[i].to === pid) { return store.out[i].status; } }
-    for (i = 0; i < FIX.OUTGOING_REQS.length; i++) {
-      r = FIX.OUTGOING_REQS[i];
-      if (r.to === pid) { return (store.withdrawn || {})[r.id] ? null : r.status; }
+    var m4 = M4();
+    if (!meetReady()) { return null; }
+    var rs = m4.requestsOut().filter(function (x) { return x.other === pid; });
+    if (rs.length) {
+      var st = rs[0].r.state;
+      if (st === 'sent' || st === 'opened') { return 'pending'; }
+      if (st === 'accepted') { return 'accepted'; }
+      if (st === 'expired') { return 'expired'; }
+      if (st === 'declined') { return 'declined'; }
+      return null;
     }
-    if (pid === 'p15') { return 'expired'; }
+    var ins = m4.introsOut().filter(function (x) { return x.other === pid; });
+    if (ins.length) {
+      var st2 = ins[0].i.state;
+      return (st2 === 'sent' || st2 === 'read') ? 'pending' : (st2 === 'replied' ? 'accepted' : 'declined');
+    }
     return null;
   }
   /* Открывает ли человек поля уровня «Те, с кем у меня встреча» (FR-PROF-08): читает живое состояние сеанса.
-     Возвращает строку-основание или null. Основания: исходные встречи (MET); подтверждённая или состоявшаяся встреча (G4, G5);
-     принятая заявка на знакомство в любую сторону (F4, F5; принятая заявка раскрывает контакты обеим сторонам, FR-PPL-04). */
+     Возвращает строку-основание или null. Основания: исходные встречи (MET); подтверждённая или состоявшаяся встреча;
+     принятая заявка на знакомство в любую сторону (ответ «replied» в intro). */
   function met(pid) {
-    var i, m, r;
+    var i, m4;
     if (MET[pid]) { return MET[pid]; }
-    for (i = 0; i < store.meets.length; i++) {
-      m = store.meets[i];
-      if (m.who && m.who.type === 'person' && m.who.id === pid && (m.status === 'confirmed' || m.status === 'held')) {
-        return (m.status === 'held' ? 'у вас состоялась встреча: ' : 'у вас подтверждена встреча: ') + dayTime(m.day, m.start);
+    m4 = M4();
+    if (!meetReady()) { return null; }
+    var ms = m4.meetings().filter(function (x) { return x.other === pid && (x.state === 'scheduled' || x.state === 'held'); });
+    if (ms.length) {
+      var x = ms[0];
+      return (x.state === 'held' ? 'у вас состоялась встреча: ' : 'у вас подтверждена встреча: ') + M4().whenText(x.when.startAbs, x.when.endAbs);
+    }
+    var st = S4S();
+    if (st) {
+      for (i = 0; i < st.intros.length; i++) {
+        var it = st.intros[i];
+        if (it.state === 'replied' && ((it.from === 'me' && it.to === pid) || (it.from === pid && it.to === 'me'))) {
+          return 'вы обменялись ответами на знакомство';
+        }
       }
-    }
-    for (i = 0; i < FIX.INCOMING_REQS.length; i++) {
-      r = FIX.INCOMING_REQS[i];
-      if (r.from === pid && (r.status === 'done' || store.inDec[r.id] === 'accepted')) { return 'вы приняли заявку на знакомство'; }
-    }
-    for (i = 0; i < FIX.OUTGOING_REQS.length; i++) {
-      r = FIX.OUTGOING_REQS[i];
-      if (r.to === pid && r.status === 'accepted' && !(store.withdrawn || {})[r.id]) { return 'принята ваша заявка на знакомство'; }
-    }
-    for (i = 0; i < store.out.length; i++) {
-      if (store.out[i].to === pid && store.out[i].status === 'accepted') { return 'принята ваша заявка на знакомство'; }
     }
     return null;
   }
@@ -485,46 +563,44 @@
     return pair ? pair.seek : s;
   }
 
-  /* у человека вообще есть окна для встреч на ближайшие дни (иначе встреча невозможна, экран G11) */
-  function hasAvail(pid) { var e = extOf(pid); return !!(e.avail.length || (e.avail2 || []).length); }
-  /* окна, свободные у человека и у владельца демо: сегодня не раньше 11:40; окно, которое занято встречей или пересекается
-     с принятым или записанным пунктом «Мой путь», не предлагается. Порядок: по дню, затем по времени. */
+  /* у человека вообще есть окна для встреч на ближайшие дни (иначе встреча невозможна, экран G11).
+     В новой модели окна считает suggest meet.js: занятость встреч и пунктов «Мой путь» и переходы уже внутри. */
+  function hasAvail(pid) { return slots(pid).length > 0; }
+  /* окна, которые система предлагает для встречи со мной → человек (suggest meet.js, до трёх).
+     Compat-вид: { day, label 'HH:MM', end, table, space, mode, spaceId, tableNo, startAbs, endAbs, wi }. */
   function slots(pid) {
-    var out = [], e = extOf(pid);
-    DAYS.forEach(function (day, di) {
-      (di === 0 ? e.avail : (e.avail2 || [])).forEach(function (l) {
-        if (di === 0 && toMin(l) < 11 * 60 + 40) { return; }
-        if (busyAt(day, l)) { return; }
-        out.push({ day: day, label: l, wi: winIdx(l) });
-      });
+    var m4 = M4();
+    if (!m4 || !pid || pid === 'me') { return []; }
+    var s;
+    try { s = m4.suggest(pid); } catch (e) { return []; }
+    if (!s || !s.windows || !s.windows.length) { return []; }
+    return s.windows.map(function (w) {
+      var a = absMeta(w.start), b = w.end != null ? absMeta(w.end) : null;
+      return { day: a.day, label: a.time, end: b ? b.time : '', wi: 0,
+        table: w.tableNo != null ? w.tableNo : null,
+        space: w.mode === 'table' ? m4.spaceName(w.spaceId || '') : 'по месту',
+        mode: w.mode || 'table', spaceId: w.spaceId || null, tableNo: w.tableNo != null ? w.tableNo : null,
+        startAbs: w.start, endAbs: w.end };
     });
-    return out;
   }
-  /* прежний вид: свободные сегодняшние окна (подписи) */
+  /* прежний вид: свободные окна сегодня (подписи) */
   function freeWindows(pid) {
-    return slots(pid).filter(function (s) { return s.day === '27.02'; }).map(function (s) { return s.label; });
+    var td = (FIX.NOW && FIX.NOW.day) || '27.02';
+    return slots(pid).filter(function (s) { return s.day === td; }).map(function (s) { return s.label; });
   }
-  function withTable(s) {
-    var tf = netFree(s.wi, s.day);
-    if (!tf.length) { return null; }
-    return { day: s.day, label: s.label, wi: s.wi, table: tf.indexOf(18) >= 0 ? 18 : tf[Math.floor(tf.length / 2)], tables: tf, end: endOf(s.label, 30) };
+  /* предложение системы: первое свободное окно (предпочтительно за столом) — compat-вид { day, label, table, space, end } */
+  function suggest(pid) {
+    var sl = slots(pid);
+    if (!sl.length) { return null; }
+    return sl.filter(function (s) { return s.table != null; })[0] || sl[0];
   }
-  /* предложение системы: первое свободное окно со свободным столом (стол 18, если свободен); может быть и на завтра */
-  function suggest(pid) { return suggestions(pid, 1)[0] || null; }
-  /* все предложения по человеку для G3: до трёх вариантов окно + стол */
-  function suggestions(pid, limit) {
-    var out = [], ws = slots(pid);
-    for (var i = 0; i < ws.length && out.length < (limit || 3); i++) {
-      var x = withTable(ws[i]);
-      if (x) { out.push(x); }
-    }
-    return out;
-  }
-  /* почему сегодня нет предложения: у человека есть окна, но все пересекаются с вашим «Мой путь» или заняты */
+  /* все предложения по человеку для G3/F2: до трёх вариантов окно + место */
+  function suggestions(pid, limit) { return slots(pid).slice(0, limit || 3); }
+  /* почему сегодня нет предложения: ближайшее свободное окно — не сегодня */
   function todayNote(pid) {
-    var e = extOf(pid), first = suggest(pid);
-    if (!e.avail.length || !first || first.day === '27.02') { return ''; }
-    return 'Сегодня окна человека пересекаются с вашими встречами и пунктами «Мой путь»: ближайшее свободное — завтра.';
+    var sl = slots(pid), td = (FIX.NOW && FIX.NOW.day) || '27.02';
+    if (!sl.length || sl[0].day === td) { return ''; }
+    return 'Сегодня общих окон нет: ближайшее — ' + dayWord(sl[0].day) + ', ' + sl[0].label + '.';
   }
 
   /* ---------- поиск и фильтры вкладки «Участники» (FR-SRCH-03) ---------- */
@@ -794,43 +870,53 @@
     return { exact: exact, more: more, notes: notes };
   }
 
-  /* ---------- заявка на знакомство: единый путь для F3 и для других разделов (H9, H10 и т. д.) ---------- */
+  /* ---------- заявка на знакомство: единый путь для F3 и для других разделов (H9, H10 и т. д.) ----------
+     С W4 состояние — intro-модуль внутри FIX.S4.meet (sent → read → replied | declined). */
+  var INTRO_WHY = {
+    duplicate: 'Заявка на знакомство уже отправлена.', declined: 'Раньше заявку отклонили.',
+    limit: 'Лимит заявок исчерпан.', cooldown: 'Слишком скоро после прошлого ответа.',
+    text: 'Причина: от 10 до 280 знаков.', not_found: 'Человек не найден.', forbidden: 'Действие недоступно.',
+    invalid_state: 'Заявка уже закрыта.', no_channel: 'Сначала примите заявку на знакомство.'
+  };
+  function introReason(r) {
+    var c = (r && (r.code || r.error)) || '';
+    return INTRO_WHY[c] || 'Не удалось отправить заявку.';
+  }
   /* текст причины отказа или пустая строка: заявку этому человеку можно отправить */
   function introBlock(pid) {
     if (!person(pid)) { return 'Человек не найден.'; }
-    var rs = reqStatus(pid);
-    if (rs === 'pending' || rs === 'accepted') { return 'Заявка этому человеку уже отправлена. Повторно знакомиться по заявке нельзя.'; }
-    if (rs === 'declined') { return 'Человек отклонил заявку. Новую заявку отправить нельзя.'; }
-    if (pendingOut() >= LIMITS.outPending) { return 'Лимит ожидающих заявок исчерпан: ' + LIMITS.outPending + ' из ' + LIMITS.outPending + '. Дождитесь ответа или отзовите одну в разделе «Исходящие».'; }
+    var m4 = M4();
+    if (!meetReady()) { return ''; }
+    var outs = m4.introsOut().filter(function (x) { return x.other === pid; });
+    for (var i = 0; i < outs.length; i++) {
+      var st = outs[i].i.state;
+      if (st === 'sent' || st === 'read') { return 'Заявка на знакомство уже отправлена. Дождитесь ответа.'; }
+      if (st === 'replied') { return 'На заявку уже ответили: продолжите в разделе «Заявки».'; }
+      if (st === 'declined') { return 'Человек отклонил заявку на знакомство.'; }
+    }
+    var chk = m4.checkIntro(pid);
+    if (chk && chk.ok === false) { return introReason(chk); }
     return '';
   }
-  /* sendIntro(pid, reason, source): создаёт заявку на знакомство тем же путём, что кнопка подтверждения на F3;
-     учитывает общий лимит ожидающих (5) и дубли. source: подпись источника («карточка человека», «Продукты участников» и т. п.).
-     Возвращает { ok, reason, code, id }: reason — готовая русская фраза о причине отказа (пустая при успехе),
-     code — dup | declined | limit | short | nopid. */
+  /* sendIntro(pid, reason, source): создаёт заявку на знакомство через FIX.logic.intro (контекст 'card').
+     source оставлен в сигнатуре для вызовов H9/H10, в модели intro источник — context.kind. */
   function sendIntro(pid, reason, source) {
     var b = introBlock(pid), t = String(reason == null ? '' : reason).trim();
-    if (b) {
-      return { ok: false, reason: b, code: !person(pid) ? 'nopid' : /отклонил/.test(b) ? 'declined' : /Лимит/.test(b) ? 'limit' : 'dup', id: null };
-    }
-    if (t.length < LIMITS.reasonMin) { return { ok: false, reason: 'Напишите причину не короче ' + LIMITS.reasonMin + ' знаков.', code: 'short', id: null }; }
-    var id = 'ox' + (store.seq++);
-    store.out.push({ id: id, to: pid, reason: t.slice(0, LIMITS.reasonMax), status: 'pending', at: '11:10', source: source || 'карточка человека' });
-    return { ok: true, reason: '', code: '', id: id };
-  }
-
-  /* Ранее принятая сегодня входящая заявка (F4, «Ранее»): счётчик «принято 2 из 4» совпадает со списком */
-  if (!FIX.INCOMING_REQS.some(function (r) { return r.id === 'r4'; })) {
-    FIX.INCOMING_REQS.push({ id: 'r4', from: 'p19', reason: 'Ищем проекты складской недвижимости, вам может быть интересно партнёрство по перевозкам для наших объектов.', status: 'done' });
-    INCOMING_TTL.r4 = 'принята';
+    if (b) { return { ok: false, reason: b, code: 'dup', id: null }; }
+    if (t.length < 10) { return { ok: false, reason: 'Напишите причину не короче 10 знаков.', code: 'short', id: null }; }
+    var m4 = M4();
+    if (!meetReady()) { return { ok: false, reason: 'Знакомства пока недоступны.', code: 'error', id: null }; }
+    var r = m4.sendIntro({ to: pid, reason: t.slice(0, 280), context: { kind: 'card' } });
+    if (r && r.ok) { return { ok: true, reason: '', code: '', id: r.intro ? r.intro.id : null }; }
+    return { ok: false, reason: introReason(r), code: (r && (r.code || r.error)) || 'error', id: null };
   }
 
   /* ================= публикация ================= */
 
   Object.assign(window.FIX, {
     PPL: {
-      store: store, EXT: EXT, MET: MET, LIMITS: LIMITS, REQ_TTL_H: REQ_TTL_H, INCOMING_TTL: INCOMING_TTL,
-      WIN: WIN, NET: NET, SPACES: SPACES, MEETS: MEETS, COUNTER: COUNTER, AGREEMENTS: AGREEMENTS,
+      store: store, EXT: EXT, MET: MET,
+      WIN: WIN, NET: NET, SPACES: SPACES, MEETS: MEETS, AGREEMENTS: AGREEMENTS,
       COFFEE_POINTS: COFFEE_POINTS, COFFEE_PICKS: COFFEE_PICKS, CONTACTS: CONTACTS, CONTACT_TAGS: CONTACT_TAGS,
       ASK_EXAMPLES: ASK_EXAMPLES, REV_ORDER: REV_ORDER,
       norm: norm, toMin: toMin, fmt: fmt, endOf: endOf, winIdx: winIdx,
@@ -839,11 +925,21 @@
       meBusy: meBusy, pendingOut: pendingOut, reqStatus: reqStatus, meetWith: meetWith, met: met, fieldAccess: fieldAccess, goalOf: goalOf,
       freeWindows: freeWindows, slots: slots, hasAvail: hasAvail, suggest: suggest, suggestions: suggestions, todayNote: todayNote, netFree: netFree,
       DAYS: DAYS, dayWord: dayWord, dayLong: dayLong, dayDate: dayDate, dayTime: dayTime, busyAt: busyAt, meetAt: meetAt, pathAt: pathAt,
-      introBlock: introBlock, sendIntro: sendIntro,
+      introBlock: introBlock, sendIntro: sendIntro, liveWith: liveWith,
       matchQuery: matchQuery, hitLabel: hitLabel, filterPeople: filterPeople,
       parseAsk: parseAsk, runAsk: runAsk,
       space: function (id) { for (var i = 0; i < SPACES.length; i++) { if (SPACES[i].id === id) { return SPACES[i]; } } return null; },
-      meet: function (id) { for (var i = 0; i < store.meets.length; i++) { if (store.meets[i].id === id) { return store.meets[i]; } } return null; }
+      meet: function (id) {
+        for (var i = 0; i < store.meets.length; i++) { if (store.meets[i].id === id) { return store.meets[i]; } }
+        var m4 = M4();
+        if (meetReady()) {
+          var mv = m4.meetings().filter(function (x) { return x.id === id; })[0];
+          if (mv) { return entToOld(mv.m); }
+          var rv = m4.requestsIn().concat(m4.requestsOut()).filter(function (x) { return x.id === id; })[0];
+          if (rv) { return reqToOld(rv.r); }
+        }
+        return null;
+      }
     }
   });
 })();

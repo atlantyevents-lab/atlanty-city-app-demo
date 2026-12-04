@@ -273,6 +273,7 @@
         F.HALL_FLOW[hall][dir === 'in' ? 'entered' : 'exited']++;
       }
     }
+    if (counted && dir === 'in' && res === 'ok' && F.POINTS) { try { F.POINTS.checkin(gid, s ? s.id : hall); } catch (e) { /* пилот баллов не должен ломать сканер */ } }
     const ev = { gid: gid, name: g.name, tariff: g.tariff, hall: hall, dir: dir, min: st.clock, time: m2t(st.clock), res: res, note: note,
       queued: st.offline && res !== 'wrong', synced: false, sess: s ? { id: s.id, title: s.title, access: s.access } : null };
     st.events.unshift(ev);

@@ -422,7 +422,7 @@
       const e = ex(id), x = ext(id);
       const note = study().notes[id] || '';
       const wks = companyWorkshops(id);
-      const posts = (F.FEED_POSTS || []).filter(p => p.author && p.author.type === 'exhibitor' && p.author.ref === id);
+      const posts = (F.FEED_POSTS || []).filter(p => p.type === 'company' && p.authorKind === 'company' && p.authorId === id);
       const st = planSt(e);
       const win = x.windows;
       const tags = (taskTags(e) ? tag(taskTags(e), 'accent') : '') + (e.workshop ? tag('воркшоп', 'ok') : '');
@@ -629,11 +629,12 @@
      Состояние не копируется: «отправлена / принята / отклонена» читается через PPL.reqStatus, лимит — PPL.pendingOut() и PPL.LIMITS.
      Заявка видна в F5 «Исходящие», повторная заявка этому человеку блокируется и здесь, и в F3. */
   const PPL = F.PPL;
+  const pendingMax = () => { try { return F.logic.params.get('meet.outbound_pending_max'); } catch (e) { return 5; } };
   function introBlock(pid) {
     const rs = PPL.reqStatus(pid);
     if (rs === 'pending' || rs === 'accepted') return 'Заявка этому человеку уже отправлена. Повторно знакомиться по заявке нельзя.';
     if (rs === 'declined') return 'Человек отклонил заявку. Новую заявку отправить нельзя.';
-    if (PPL.pendingOut() >= PPL.LIMITS.outPending) return 'Лимит ожидающих заявок исчерпан: ' + PPL.LIMITS.outPending + ' из ' + PPL.LIMITS.outPending + '. Дождитесь ответа или отзовите одну в «Исходящих».';
+    if (PPL.pendingOut() >= pendingMax()) return 'Лимит ожидающих заявок исчерпан: ' + PPL.pendingOut() + ' из ' + pendingMax() + '. Дождитесь ответа или отзовите одну в «Исходящих».';
     return '';
   }
   /* блок действия: свой продукт / заявка отправлена или принята / отклонена / кнопка «Предложить знакомство» */
@@ -669,7 +670,7 @@
   D.action('h9-ask', el => {
     const p = F.product(el.dataset.arg); if (!p) return;
     const r = prodPerson(p); if (!r.person) return;
-    const L = PPL.LIMITS, block = introBlock(r.person.id);
+    const L = { reasonMin: 10, reasonMax: 280, outPending: pendingMax() }, block = introBlock(r.person.id);
     D.openSheet('<div class="mkt-sheet"><div class="sheet-title">Заявка на знакомство</div>' +
       '<div class="mkt-sh-t">' + esc(r.person.name) + ' · ' + esc(r.company.name) + '</div>' +
       '<div class="mkt-sh-s">Продукт: «' + esc(p.name) + '». ' + esc(r.person.name.split(' ')[0]) + ' получит заявку и решит, принять её. После принятия откроются контакты, которые вы выберете. Чата в приложении нет.</div>' +
@@ -677,7 +678,7 @@
       '<div class="field mkt-sh-box"><label for="h9-msg">Почему хотите познакомиться <span class="cap">· обязательно, от ' + L.reasonMin + ' знаков</span></label>' +
       '<textarea class="textarea" id="h9-msg" maxlength="' + L.reasonMax + '" placeholder="Например: подойдёт ли «' + esc(p.name) + '» моей компании"' + (block ? ' disabled' : '') + '></textarea>' +
       '<div class="counter"><span id="h9-cnt">0 / ' + L.reasonMax + '</span></div></div>' +
-      '<div class="cap mkt-sh-lim">Ожидают ответа: ' + PPL.pendingOut() + ' из ' + L.outPending + '. Заявка живёт ' + PPL.REQ_TTL_H + ' часов.</div>' +
+      '<div class="cap mkt-sh-lim">Ожидают ответа: ' + PPL.pendingOut() + ' из ' + L.outPending + '. Заявка живёт до срока ответа.</div>' +
       '<button class="btn btn-primary btn-block" id="h9-send" data-act="h9-send" data-arg="' + p.id + '" disabled>Отправить заявку</button>' +
       '<button class="btn btn-ghost btn-block" data-act="sheet-close">Не сейчас</button></div>', {
       mount(w) {
@@ -692,9 +693,10 @@
   D.action('h9-send', el => {
     const p = F.product(el.dataset.arg); if (!p) return;
     const r = prodPerson(p); if (!r.person) return;
-    const L = PPL.LIMITS, ta = document.querySelector('#h9-msg'), text = (ta ? ta.value : '').trim();
+    const L = { reasonMin: 10, reasonMax: 280 }, ta = document.querySelector('#h9-msg'), text = (ta ? ta.value : '').trim();
     if (introBlock(r.person.id) || text.length < L.reasonMin) return;
-    PPL.store.out.push({ id: 'ox' + (PPL.store.seq++), to: r.person.id, reason: ('Продукт «' + p.name + '»: ' + text).slice(0, L.reasonMax), status: 'pending', at: NOW.time });
+    const sr = PPL.sendIntro(r.person.id, 'Продукт «' + p.name + '»: ' + text, 'card');
+    if (!sr.ok) { D.toast(sr.reason || 'Не удалось отправить заявку'); return; }
     D.closeSheet();
     D.rerender();
     D.toast('Заявка на знакомство отправлена');

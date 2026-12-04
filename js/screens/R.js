@@ -26,14 +26,9 @@
   }
 
   const cfg = () => S.once || S.cfg;
-  const kinds = () => F.FEED_KINDS || [];
-  const kindById = id => kinds().find(k => k.id === id);
   const go = id => { location.hash = '#/' + id; };
-  const dayId = d => 'd' + String(d).replace('.', '');
-  const KIND_IDS = ['news', 'insight', 'mentor', 'ad', 'intro', 'ask', 'event', 'digest'];
 
   /* Правила и тексты, которые повторяются на нескольких экранах */
-  const RULE_AD = 'Рекламные посты участников запрещены. О бизнесе рассказывают через интро: кто вы, чем занимаетесь и кого ищете.';
   const MOD_NOTE = 'Запись проверит модератор. Участники увидят её после проверки.';
   const CHAT_TERM = 'Чат встречи живёт до конца фестиваля; модерирует группа админов.';
 
@@ -66,29 +61,59 @@
     if (hasPhone(s)) return 'телефоны';
     return '';
   }
-  const BAD_TEXT = 'В интро нельзя указывать внешние ссылки и телефоны. Расскажите о себе словами: контакты откроются после знакомства.';
+  const BAD_TEXT = 'В записи нельзя указывать внешние ссылки и телефоны. Расскажите о себе словами: контакты откроются после знакомства.';
 
   /* ---------- люди и авторы ---------- */
   const nameOf = id => id === 'me' ? F.ME.name : ((F.person(id) || {}).name || id);
   const firstName = n => String(n || '').split(' ')[0];
-  const isOrg = p => !p.author || (p.author.type !== 'person' && p.author.type !== 'exhibitor' && p.author.type !== 'partner');
+
+  /* ---------- лента: состояние FIX.S4.feed, ранжирование FIX.logic.feed ---------- */
+  const feedSt = () => (F.S4 && F.S4.feed) || null;
+  const feedLogic = () => (F.logic && F.logic.feed) || null;
+  const nowMin = () => (F.logic && F.logic.time ? F.logic.time.now() : 3550);
+  const viewerProfile = () => { try { return F.logic && F.logic.profileOf ? F.logic.profileOf('me') : {}; } catch (e) { return {}; } };
+  const allAuthorIds = () => { const st = feedSt(); return st ? st.posts.map(p => p.authorId).filter(Boolean) : []; };
+  function circleOkFn() { return D.circle ? D.circle.predicate(allAuthorIds()) : function () { return true; }; }
+  function rankCtx() { return { now: nowMin(), profile: viewerProfile(), circleOk: circleOkFn() }; }
+  const isPinnedPost = p => p.type === 'important' && !!p.pinned;
+  const isMine = p => p.authorId === 'me';
+  const isUnhideable = p => { const L = feedLogic(); return !!(L && L.isUnhideable ? L.isUnhideable(p) : (isPinnedPost(p) || p.packageId === 'partner')); };
+  const savedByMe = p => { const st = feedSt(); return !!(st && st.saves && (st.saves[p.id] || []).indexOf('me') >= 0); };
+  const respondedByMe = p => { const st = feedSt(); return !!(st && st.responses && (st.responses[p.id] || []).some(r => r.by === 'me')); };
+  /* настройка ленты: скрытые виды и люди; закреплённое «Важное» и свои записи не сужаются (D-72) */
+  function settingsVisible(p) {
+    if (isPinnedPost(p) || isMine(p)) return true;
+    if (S.reported[p.id]) return false;
+    const c = cfg();
+    if (c.hidden[p.type]) return false;
+    if (c.people.indexOf(p.authorId) >= 0) return false;
+    return true;
+  }
+  /* поток: feed.rank по профилю FIX.ME и демо-часам → пилюля feed.filter → настройка; возвращает [{post,rank,why}] */
+  function rankedRows(filterId) {
+    const st = feedSt(), L = feedLogic();
+    if (!st || !L) return [];
+    let rows = [];
+    try { rows = L.rank(st, 'me', undefined, rankCtx()) || []; } catch (e) { rows = []; }
+    try { rows = L.filter(rows, filterId || 'all'); } catch (e) { /* неизвестный фильтр — без фильтра */ }
+    return rows.filter(r => settingsVisible(r.post || r));
+  }
 
   function authorOf(p) {
-    const a = p.author || {};
-    if (a.type === 'person') {
-      if (a.ref === 'me') return { name: F.ME.name, sub: 'Вы · ' + F.ME.company, go: 'L7', cls: '', pid: 'me' };
-      const pe = F.person(a.ref) || {};
-      return { name: pe.name || a.ref, sub: [pe.role, pe.company].filter(Boolean).join(' · '), go: 'F2/' + a.ref, cls: '', pid: a.ref };
+    if (p.authorKind === 'organizer') {
+      return { name: 'Атланты Сити', sub: 'Организаторы', go: '', cls: 'accent', pid: null };
     }
-    if (a.type === 'exhibitor') {
-      const ex = F.exhibitor(a.ref) || {};
-      return { name: ex.name || a.ref, sub: 'Экспонент' + (ex.stand ? ' · ' + ex.stand : ''), go: 'H2/' + a.ref, cls: '' };
+    if (p.authorKind === 'company') {
+      const ex = F.exhibitor && F.exhibitor(p.authorId);
+      const pt = (F.PARTNERS || []).find(x => x.id === p.authorId);
+      if (ex) { return { name: ex.name || p.authorId, sub: 'Компания' + (ex.stand ? ' · ' + ex.stand : ''), go: 'H2/' + p.authorId, cls: '', pid: null }; }
+      if (pt) { return { name: pt.name || p.authorId, sub: 'Партнёр фестиваля', go: 'K2/' + p.authorId, cls: '', pid: null }; }
+      return { name: p.authorId, sub: 'Компания', go: '', cls: '', pid: null };
     }
-    if (a.type === 'partner') {
-      const pt = (F.PARTNERS || []).find(x => x.id === a.ref) || {};
-      return { name: pt.name || a.ref, sub: 'Партнёр фестиваля', go: 'K2/' + a.ref, cls: '' };
-    }
-    return { name: a.ref || 'Атланты Сити', sub: 'Организаторы', go: '', cls: 'accent' };
+    const pid = p.authorId;
+    if (pid === 'me') return { name: F.ME.name, sub: 'Вы · ' + F.ME.company, go: 'L7', cls: '', pid: 'me' };
+    const pe = F.person(pid) || {};
+    return { name: pe.name || pid, sub: [pe.role, pe.company].filter(Boolean).join(' · '), go: 'F2/' + pid, cls: '', pid: pid };
   }
 
   /* ---------- «Иду», чат записи ---------- */
@@ -111,24 +136,6 @@
     return !!(ch && ch.limit && !isGoing(p) && goingIds(p).length >= ch.limit);
   }
 
-  /* ---------- видимость и порядок записей ---------- */
-  const isUrgent = p => p.kind === 'news' && !!p.urgent;
-  function visible(p) {
-    if (p.removed) return false;                               // удалена модератором
-    if ((p.review || p.returned) && !p.mine) return false;     // на проверке или возвращена: видит только автор
-    if (S.reported[p.id]) return false;                        // жалоба скрывает запись у заявителя (новости и партнёров она не скрывает)
-    if (p.mine || p.locked || p.kind === 'news') return true;  // замок: скрыть нельзя (D-35)
-    const c = cfg();
-    if (c.hidden[p.kind]) return false;
-    if (p.author && p.author.type === 'person' && c.people.indexOf(p.author.ref) >= 0) return false;
-    return true;
-  }
-  /* срочные новости организаторов закреплены сверху, дальше новее выше (FR-FEED-08) */
-  function sortedPosts() {
-    const ago = p => p.ago == null ? 9e6 : p.ago;
-    return (F.FEED_POSTS || []).slice().sort((a, b) => (Number(isUrgent(b)) - Number(isUrgent(a))) || (ago(a) - ago(b)));
-  }
-
   /* ---------- общие кнопки ---------- */
   function pathBtn(type, ref, o) {
     o = o || {};
@@ -146,50 +153,46 @@
     return ({ E1: 'На карте', C3: 'К сессии', D1: 'Менторские', B8: 'Открыть дайджест', F12: 'Компания автора', H2: 'Карточка решения', K2: 'Карточка партнёра' })[String(link).split('/')[0]] || 'Открыть';
   }
 
-  /* ---------- вид записи: метка типа, значок и тон левой линии (цвета из токенов) ---------- */
-  function viewOf(p) {
-    const a = p.author || {}, tg = p.tags || [], urgent = tg.indexOf('срочно') >= 0;
-    switch (p.kind) {
-      case 'news': return { ic: urgent ? 'alert' : 'bell', label: 'Новость фестиваля', tone: urgent ? 'err' : 'accent' };
-      case 'insight': return p.attach ? { ic: 'file', label: 'Материал', tone: 'ok' } : { ic: 'spark', label: 'Инсайт', tone: 'ok' };
-      case 'mentor': return { ic: 'mic', label: 'Ментор time', tone: 'accent' };
-      case 'ad': return a.type === 'partner' ? { ic: 'briefcase', label: 'Партнёр', tone: 'warn', ad: true }
-        : { ic: 'market', label: 'Реклама · Экспонент', tone: 'warn', ad: true };
-      case 'intro': return { ic: 'user', label: 'Интро', tone: 'dim' };
-      case 'ask': return { ic: 'help', label: '#запрос', tone: 'accent' };
-      case 'event': return { ic: 'calendar', label: '#ивент', tone: 'ok' };
-      case 'digest': return { ic: 'list', label: 'Дайджест дня', tone: 'dim' };
-      default: return { ic: 'dot', label: 'Запись', tone: 'dim' };
-    }
-  }
+  /* ---------- вид записи: тип, значок и тон левой линии (design/07, цвета из токенов) ---------- */
+  const TYPE_VIEW = {
+    important: { ic: 'alert', label: 'Важное', tone: 'err' },
+    insight: { ic: 'spark', label: 'Инсайт', tone: 'ok' },
+    request: { ic: 'help', label: 'Запрос', tone: 'accent' },
+    pitch: { ic: 'briefcase', label: 'Питч', tone: 'warn' },
+    photo: { ic: 'grid', label: 'Фото', tone: 'dim' },
+    event: { ic: 'calendar', label: 'Событие', tone: 'ok' },
+    company: { ic: 'building', label: 'Компания', tone: 'warn' }
+  };
+  const viewOf = p => TYPE_VIEW[p.type] || { ic: 'dot', label: 'Запись', tone: 'dim' };
 
-  /* ---------- метки записи (дополнительные: тип показывает верхняя строка карточки) ---------- */
+  /* название тега: id словаря TASKS или LABELS (метки сферы) → имя; неизвестный id показываем как есть */
+  function tagName(id) {
+    const d = F.dict;
+    if (!d || !d.name) return id;
+    const t = d.name('TASKS', id), l = d.name('LABELS', id), s = d.name('SEEK', id);
+    return (t && t !== id) ? t : (l && l !== id ? l : (s && s !== id ? s : id));
+  }
+  /* метки записи: до трёх из словаря «Задачи» и меток сферы + служебные (срочно, проверка, сохранено) */
   function tagsHTML(p) {
-    const t = [], tg = p.tags || [];
-    switch (p.kind) {
-      case 'news': tg.forEach(x => t.push(tag(x, x === 'срочно' ? 'urgent' : 'accent'))); break;
-      case 'insight': tg.filter(x => x !== 'материал').forEach(x => t.push(tag(x))); break;
-      case 'ad':
-        if (!(p.author && p.author.type === 'partner')) t.push(tag(tg[0] || 'Решения для роста бизнеса'));
-        /* «на площадке» — только при платном размещении (пакеты «Экспо+» и «Премиум»); у партнёров метка в строке типа */
-        if (p.paid && !(p.author && p.author.type === 'partner')) t.push(tag('на площадке'));
-        break;
-      default: break;
-    }
-    if (p.locked) t.push('<span class="fd-lock">' + icon('lock') + 'Скрыть нельзя</span>');
-    if (p.review) t.push('<span class="tag fd-review">' + icon('clock') + 'Проверит модератор</span>');
-    if (p.returned) t.push('<span class="tag fd-review">' + icon('alert') + 'Возвращена</span>');
+    const t = [];
+    (p.tags || []).slice(0, 3).forEach(x => t.push(tag(tagName(x))));
+    if (p.urgent) t.push(tag('срочно', 'urgent'));
+    if (p.paid && p.type === 'company') t.push(tag('на площадке'));
+    if (p.review || p.state === 'pending') t.push('<span class="tag fd-review">' + icon('clock') + 'Проверит модератор</span>');
+    if (p.returned || p.state === 'rejected') t.push('<span class="tag fd-review">' + icon('alert') + 'Возвращена</span>');
+    if (p.state === 'hidden' && isMine(p)) t.push('<span class="tag fd-review">' + icon('eye') + 'Скрыта модератором</span>');
+    if (p.state === 'removed' && isMine(p)) t.push('<span class="tag fd-review">' + icon('alert') + 'Снята с публикации</span>');
     return t.join('');
   }
   /* верхняя строка карточки: значок и подпись типа, организаторы, время */
   function kindRow(p, o) {
     const v = viewOf(p);
     return '<div class="fd-kind"><span class="fd-kic">' + icon(v.ic) + '</span><span class="fd-klabel">' + esc(v.label) + '</span>' +
-      (isOrg(p) && p.kind !== 'news' ? '<span class="fd-kcap">Организаторы</span>' : '') +
+      (p.authorKind === 'organizer' ? '<span class="fd-kcap">Организаторы</span>' : '') +
       (o && o.noTime ? '' : '<span class="fd-time">' + esc(p.time || '') + '</span>') + '</div>';
   }
   function authorRow(p, o) {
-    if (isOrg(p)) return '';
+    if (p.authorKind === 'organizer') return '';
     const a = authorOf(p);
     const inner = avatar(a.name, a.cls) + '<span class="fd-who"><span class="fd-name">' + esc(a.name) + '</span><span class="fd-sub">' + esc(a.sub) + '</span></span>';
     return '<div class="fd-head">' + (a.go && !(o && o.plain)
@@ -207,16 +210,11 @@
       ? '<button class="fd-file" data-act="r-file" data-arg="' + esc(a.name) + '">' + inner + '</button>'
       : '<div class="fd-file">' + inner + '</div>';
   }
-  function speakerHTML(p) {
-    const sp = p.speaker && F.speaker ? F.speaker(p.speaker) : null;
-    if (!sp) return '';
-    return '<button class="fd-ref" data-go="C5/' + esc(p.speaker) + '">' + avatar(sp.name, 'sm') +
-      '<span class="fd-ref-t"><b>' + esc(sp.name) + '</b><span class="cap">' + esc(sp.role || '') + '</span></span>' + icon('chevR') + '</button>';
-  }
   function eventHTML(p, full) {
     const ids = goingIds(p), ch = chatOfPost(p);
     let h = '';
-    if (p.whenWhere) h += '<div class="fd-when">' + icon('pin') + '<span>' + esc(p.whenWhere) + '</span></div>';
+    const when = p.whenWhere || (p.event && p.event.place ? (F.logic && F.logic.time ? F.logic.time.hhmm(p.event.start) + ' · ' : '') + p.event.place : '');
+    if (when) h += '<div class="fd-when">' + icon('pin') + '<span>' + esc(when) + '</span></div>';
     if (!ids.length) {
       h += '<div class="fd-going"><span class="cap">Пока никто не отметился</span></div>';
     } else {
@@ -226,69 +224,100 @@
     }
     return h;
   }
+  function photosHTML(p) {
+    if (!p.photos || !p.photos.length) return '';
+    /* записи хранят фото идентификаторами встроенного набора (feed.create); объекты {src,name} — из старых данных */
+    const pool = F.FEED_PHOTOS || [];
+    const items = p.photos.slice(0, 4).map(ph0 => {
+      const ph = typeof ph0 === 'string' ? (pool.find(x => x.id === ph0) || { id: ph0, name: ph0 }) : (ph0 || {});
+      return ph.src
+        ? '<div class="fd-photo"><img class="fd-photo-img" src="' + esc(ph.src) + '" alt="' + esc(ph.name || 'Фото') + '" loading="lazy"><span class="fd-photo-t">' + esc(ph.name || 'Фото') + '</span></div>'
+        : '<div class="fd-photo"><span class="fd-photo-ic">' + icon('grid') + '</span><span class="fd-photo-t">' + esc(ph.name || 'Фото') + '</span></div>';
+    }).join('');
+    return '<div class="fd-photos">' + items + '</div>';
+  }
+  function pitchHTML(p) {
+    if (p.type !== 'pitch' || !p.pitch) return '';
+    return '<div class="fd-pitch">' + icon('briefcase') + '<span class="fd-pitch-t"><b>' + esc(p.pitch.who || '') + '</b>' +
+      '<span class="cap">' + esc([p.pitch.offer, p.pitch.seekWho ? 'ищет: ' + tagName(p.pitch.seekWho) : ''].filter(Boolean).join(' · ')) + '</span></span></div>';
+  }
+  function requestHTML(p) {
+    if (p.type !== 'request') return '';
+    const until = p.until ? String(p.until) : '';
+    const n = p.responses || 0;
+    return '<div class="fd-req">' + icon('help') + '<span class="fd-req-t"><span class="cap">Запрос' +
+      (until ? ' · до ' + esc(until) : '') + (n ? ' · откликов: ' + n : '') + '</span></span></div>';
+  }
   function extraHTML(p, full) {
     let h = '';
-    if (p.kind === 'insight') h += fileHTML(p, full);
-    if (p.kind === 'mentor') h += speakerHTML(p);
-    if (p.kind === 'event') h += eventHTML(p, full);
+    if (p.attach) h += fileHTML(p, full);
+    if (p.type === 'event') h += eventHTML(p, full);
+    h += pitchHTML(p) + requestHTML(p) + photosHTML(p);
     return h;
   }
 
-  /* ---------- кнопки действий по видам (FR-FEED-01) ---------- */
+  /* ---------- кнопки действий по видам (design/07: «Откликнуться» / «Сохранить») ---------- */
+  function saveBtn(p) {
+    const on = savedByMe(p);
+    return '<button class="btn btn-sm fd-b ' + (on ? 'btn-primary' : 'btn-secondary') + '" data-act="r-save" data-arg="' + esc(p.id) +
+      '" aria-pressed="' + on + '">' + (on ? icon('check') : icon('bookmark')) + (on ? 'Сохранено' : 'Сохранить') + '</button>';
+  }
   function actsHTML(p) {
-    const a = p.author || {};
-    const pid = a.type === 'person' ? a.ref : null;
-    if (p.mine) {
-      if (p.returned) return '<div class="fd-acts">' + goBtn('R3', 'Написать заново', 'btn-secondary', ' wide') + '</div>';
-      if (p.kind === 'event' && !chatOfPost(p)) return '<div class="fd-acts">' + goBtn('R7/' + p.id, 'Создать чат встречи', 'btn-secondary', ' wide') + '</div>';
-      if (p.kind === 'event') return '<div class="fd-acts">' + goBtn('R6/' + chatOfPost(p).id, 'Чат встречи', 'btn-secondary', ' wide') + '</div>';
+    if (isMine(p)) {
+      if (p.returned || p.state === 'rejected') return '<div class="fd-acts">' + goBtn('R3', 'Написать заново', 'btn-secondary', ' wide') + '</div>';
+      if (p.state === 'pending') return '';
+      if (p.type === 'event' && !chatOfPost(p)) return '<div class="fd-acts">' + goBtn('R7/' + p.id, 'Создать чат встречи', 'btn-secondary', ' wide') + '</div>';
+      if (p.type === 'event') return '<div class="fd-acts">' + goBtn('R6/' + chatOfPost(p).id, 'Чат встречи', 'btn-secondary', ' wide') + '</div>';
       return '';
     }
-    switch (p.kind) {
-      case 'news':
-        return p.link ? '<div class="fd-acts">' + goBtn(p.link, linkLabel(p.link), 'btn-secondary', ' wide') + '</div>' : '';
-      case 'insight':
-        return p.link ? '<div class="fd-acts">' + goBtn(p.link, linkLabel(p.link), 'btn-secondary', ' wide') + '</div>' : '';
-      case 'mentor':
-        return '<div class="fd-acts">' + goBtn('D1', 'Записаться', 'btn-primary', ' wide') + '</div>';
-      case 'ad': {
-        if (a.type === 'partner') return '<div class="fd-acts">' + goBtn(p.link || ('K2/' + a.ref), 'Карточка партнёра', 'btn-secondary', ' wide') + '</div>';
-        const kt = p.subject === 'person' && F.KIPATALK ? F.KIPATALK.find(k => k.ex === a.ref && k.day === F.NOW.day) : null;
-        const pb = kt ? pathBtn('kipatalk', a.ref, { day: kt.day, time: kt.time }) : pathBtn('stand', a.ref);
-        return '<div class="fd-acts">' + goBtn(p.link || ('H2/' + a.ref), 'Карточка решения', 'btn-secondary') + pb + '</div>';
-      }
-      case 'intro':
-        return '<div class="fd-acts">' + goBtn('F11/' + pid, 'Хочу познакомиться', 'btn-primary', ' wide') +
-          pathBtn('person', pid) + goBtn('G2/' + pid, 'Встреча', 'btn-secondary') + '</div>';
-      case 'ask':
-        return '<div class="fd-acts">' + goBtn('F11/' + pid, 'Откликнуться', 'btn-primary', ' wide') + '</div>';
-      case 'event': {
-        const ch = chatOfPost(p), on = isGoing(p), full = noSeats(p);
-        const going = full
-          ? '<button class="btn btn-sm fd-b btn-secondary" disabled aria-disabled="true">Мест нет</button>'
-          : '<button class="btn btn-sm fd-b ' + (on ? 'btn-primary' : 'btn-secondary') + '" data-act="r-going" data-arg="' + esc(p.id) +
-            '" aria-pressed="' + on + '">' + (on ? icon('check') : '') + 'Иду</button>';
-        return '<div class="fd-acts">' + going + (ch ? goBtn('R6/' + ch.id, 'Чат встречи', 'btn-secondary') : '') + '</div>';
-      }
-      case 'digest':
-        return '<div class="fd-acts">' + goBtn('B8', 'Открыть дайджест', 'btn-secondary', ' wide') + '</div>';
-      default: return '';
+    const a = authorOf(p);
+    let acts = '';
+    if (p.type === 'request') {
+      acts = respondedByMe(p)
+        ? '<button class="btn btn-primary btn-sm fd-b" disabled aria-disabled="true">' + icon('check') + 'Вы откликнулись</button>'
+        : '<button class="btn btn-primary btn-sm fd-b" data-act="r-respond" data-arg="' + esc(p.id) + '">' + icon('arrowUR') + 'Откликнуться</button>';
+    } else if (p.type === 'pitch' && a.pid) {
+      acts = goBtn('F11/' + a.pid, 'Откликнуться', 'btn-primary', ' wide');
+    } else if (p.type === 'event') {
+      const ch = chatOfPost(p), on = isGoing(p), full = noSeats(p);
+      const going = full
+        ? '<button class="btn btn-sm fd-b btn-secondary" disabled aria-disabled="true">Мест нет</button>'
+        : '<button class="btn btn-sm fd-b ' + (on ? 'btn-primary' : 'btn-secondary') + '" data-act="r-going" data-arg="' + esc(p.id) +
+          '" aria-pressed="' + on + '">' + (on ? icon('check') : '') + 'Иду</button>';
+      acts = going + (ch ? goBtn('R6/' + ch.id, 'Чат встречи', 'btn-secondary') : '');
+    } else if (p.link) {
+      acts = goBtn(p.link, linkLabel(p.link), 'btn-secondary', ' wide');
+    } else if (a.go && a.go.indexOf('H2/') === 0) {
+      acts = goBtn(a.go, 'Карточка компании', 'btn-secondary', ' wide');
+    } else if (a.go && a.go.indexOf('K2/') === 0) {
+      acts = goBtn(a.go, 'Карточка партнёра', 'btn-secondary', ' wide');
     }
+    return '<div class="fd-acts">' + acts + saveBtn(p) +
+      '<button class="btn btn-ghost btn-sm fd-b wide" data-act="r-why" data-arg="' + esc(p.id) + '">' + icon('spark') + 'Почему вы это видите</button></div>';
   }
 
   /* ---------- карточка записи в ленте (R1) и в полном виде (R4) ---------- */
+  /* причина решения модератора для автора: название шаблона отказа по коду (moderation.TEMPLATES), код участнику не показываем */
+  function modReason(p) {
+    const T = F.logic && F.logic.moderation && F.logic.moderation.TEMPLATES;
+    const t = T && p.rejectCode ? T[p.rejectCode] : null;
+    return p.returned || (t ? t.title : '') || 'запись не соответствует правилам ленты';
+  }
   function mineNote(p) {
-    if (!p.mine) return '';
-    return '<div class="cap fd-mine">' + (p.returned ? 'Модератор вернул запись. Причина: ' + esc(p.returned) + '.'
-      : p.review ? 'Ваша запись. Видна вам, у участников появится после проверки модератора.'
-        : 'Ваша запись опубликована: её видят участники.') + '</div>';
+    if (!isMine(p)) return '';
+    return '<div class="cap fd-mine">' + (p.returned || p.state === 'rejected' ? 'Модератор вернул запись. Причина: ' + esc(modReason(p)) + '.'
+      : p.state === 'hidden' ? 'Модератор скрыл запись. Причина: ' + esc(modReason(p)) + '.'
+        : p.state === 'removed' ? 'Запись снята с публикации. Причина: ' + esc(modReason(p)) + '.'
+          : p.state === 'pending' ? 'Ваша запись. Видна вам, у участников появится после проверки модератора.'
+            : 'Ваша запись опубликована: её видят участники.') + '</div>';
   }
   function cardHTML(p, o) {
     o = o || {};
     const v = viewOf(p);
-    return '<article class="card interactive fd-card fd-t-' + v.tone + (v.ad ? ' fd-ad' : '') + (o.pinned ? ' fd-pinned' : '') +
-      '" data-go="R4/' + esc(p.id) + '" data-kind="' + esc(p.kind) + '" data-post="' + esc(p.id) + '">' +
+    return '<article class="card interactive fd-card fd-t-' + v.tone + (o.pinned ? ' fd-pinned' : '') +
+      '" data-go="R4/' + esc(p.id) + '" data-post="' + esc(p.id) + '" data-type="' + esc(p.type) + '">' +
       kindRow(p) + authorRow(p) + tagsRow(p) +
+      (p.title ? '<div class="fd-title">' + esc(p.title) + '</div>' : '') +
       '<p class="fd-text">' + esc(p.text) + '</p>' +
       extraHTML(p, false) + mineNote(p) + actsHTML(p) +
       '</article>';
@@ -300,12 +329,12 @@
       '<button class="chip fd-chip" data-act="r-reason" data-arg="' + esc(r) + '">' + esc(r) + '</button>').join('') + '</div>';
   }
   /* Лист жалобы: kind — post | chat | msg | user. Подтверждение кнопкой в листе (FR-FEED-09, FR-CHAT-05).
-     Новость организаторов и запись партнёра скрыть нельзя (D-35): жалоба уходит модератору, запись остаётся в ленте. */
+     «Важное» организаторов и записи партнёров показываются всегда (D-72, RW-FEED-02): жалоба уходит модератору, запись остаётся в ленте. */
   function openReport(o) {
     S.rsel = null; S.report = o;
     const title = { post: 'Пожаловаться на запись', chat: 'Пожаловаться на чат', msg: 'Пожаловаться на сообщение', user: 'Пожаловаться на участника' }[o.kind];
     const note = o.kind === 'post'
-      ? (o.locked ? 'Новости фестиваля и записи партнёров скрыть нельзя: обращение получит модератор, а запись останется в ленте.'
+      ? (o.locked ? 'Важные сообщения организаторов и записи партнёров показываются всегда: обращение получит модератор, а запись останется в ленте.'
         : 'Запись сразу скроется у вас. Обращение получат главный модератор и дежурный.')
       : o.kind === 'msg'
         ? 'Сообщение сразу скроется у вас. Обращение получит группа админов чатов.'
@@ -324,23 +353,27 @@
     document.querySelectorAll('.fd-reasons .chip').forEach(c => c.classList.toggle('on', c === el));
     const b = document.querySelector('[data-act="r-report-send"]'); if (b) b.removeAttribute('disabled');
   });
-  /* запись в журнал жалоб консоли (FIX.FEED_REPORTS): очередь модерации читает её через FIX.MODERATION_QUEUE_FEED() */
+  /* жалоба на запись — moderation.report над FIX.S4.feed (очередь P9 с приоритетом 1); на чат, сообщение и участника — журнал
+     FIX.FEED_REPORTS, очередь чатов читает его через FIX.MODERATION_QUEUE_FEED() */
   function logReport(o, why) {
-    if (!F.feedReport) return;
-    if (o.kind === 'post') F.feedReport({ kind: 'post', ref: o.id, reason: why });
-    else if (o.kind === 'chat') F.feedReport({ kind: 'chat', ref: o.id, reason: why });
+    if (o.kind === 'post') return F.feedReportPost ? F.feedReportPost(o.id, why) : { ok: false, code: 'no_state' };
+    if (!F.feedReport) return null;
+    if (o.kind === 'chat') F.feedReport({ kind: 'chat', ref: o.id, reason: why });
     else if (o.kind === 'msg') F.feedReport({ kind: 'message', ref: o.id, reason: why, chatId: o.chatId, msg: Number(String(o.id).split(':')[1]) });
     else F.feedReport({ kind: 'person', ref: o.id, reason: why, chatId: o.chatId, person: o.id });
   }
   D.action('r-report-send', () => {
     const o = S.report, why = S.rsel; if (!o || !why) return;
     S.reports.push({ kind: o.kind, id: o.id, reason: why });
-    logReport(o, why);
+    const res = logReport(o, why);
     D.closeSheet();
     if (o.kind === 'post') {
-      if (o.locked) {
+      if (res && !res.ok) { D.toast('Жалобу отправить не удалось: запись уже изменена'); D.rerender(); return; }
+      const p = F.post(o.id);
+      const locked = p ? isUnhideable(p) : !!o.locked;
+      if (locked) {
         S.sent[o.id] = why;
-        D.toast('Жалоба отправлена модератору. Запись остаётся в ленте: скрыть её нельзя');
+        D.toast('Жалоба отправлена модератору. Запись остаётся в ленте: показывается всегда');
         D.rerender();
         return;
       }
@@ -369,6 +402,34 @@
     return '<div class="empty fd-empty">' + icon(ic || 'feed') + '<div class="e-title">' + esc(title) + '</div><div class="e-text">' + esc(text) + '</div>' + (btn || '') + '</div>';
   }
 
+  /* ---------- «Мои записи» (B2): все записи автора в любом состоянии, новые сверху ---------- */
+  const MY_STATE = {
+    pending: 'на проверке', published: 'опубликована', rejected: 'возвращена',
+    hidden: 'скрыта', removed: 'удалена', expired: 'срок истёк'
+  };
+  const REQ_STATE = { open: 'ищет помощи', responded: 'есть отклики', helped: 'помогло', closed: 'закрыт' };
+  function myStateLabel(p) {
+    if (p.type === 'request' && p.state === 'published' && p.reqState && p.reqState !== 'open') {
+      return 'опубликована · ' + (REQ_STATE[p.reqState] || p.reqState);
+    }
+    return MY_STATE[p.state] || (p.returned ? 'возвращена' : 'на проверке');
+  }
+  function myPostsHTML() {
+    const list = F.feedMyPosts ? F.feedMyPosts('me') : [];
+    if (!list.length) return '';
+    const vIcon = { pending: 'clock', published: 'check', rejected: 'alert', hidden: 'eye', removed: 'minusCircle', expired: 'clock' };
+    const rows = list.slice(0, 8).map(p => {
+      const st = p.state === 'pending' || p.returned || p.state === 'rejected' ? 'warn' : (p.state === 'published' ? 'ok' : '');
+      return '<button class="fd-myrow" data-go="R4/' + esc(p.id) + '">' +
+        '<span class="fd-my-ic ' + st + '">' + icon(vIcon[p.state] || 'feed') + '</span>' +
+        '<span class="fd-my-t"><b>' + esc((p.text || '').slice(0, 90)) + (String(p.text || '').length > 90 ? '…' : '') + '</b>' +
+        '<span class="cap">' + esc(viewOf(p).label) + ' · ' + esc(myStateLabel(p)) +
+        (p.type === 'request' && p.responses ? ' · откликов: ' + p.responses : '') + '</span></span>' + icon('chevR') + '</button>';
+    }).join('');
+    return '<section class="fd-my"><div class="sec-title fd-sec">Мои записи · ' + list.length + '</div>' +
+      '<div class="card fd-box fd-mybox">' + rows + '</div></section>';
+  }
+
   /* ======================= R1 Лента ======================= */
   D.register('R1', {
     tab: 'R1',
@@ -378,38 +439,45 @@
       fr: ['FR-FEED-01', 'FR-FEED-02', 'FR-FEED-03', 'FR-FEED-08', 'FR-FEED-12', 'FR-UI-08'],
       ac: ['AC-FEED-01', 'AC-FEED-03', 'AC-FEED-08', 'AC-FEED-12'],
       what: [
-        'Сегменты «Лента» и «Мой чат», ряд чипов по восьми видам с числом записей, кнопка «Настроить» (R2), плавающая «+» (R3).',
-        'Срочные новости организаторов закреплены над лентой (при любом фильтре), ниже записи новее сверху. У каждой записи значок, подпись вида и цвет левой линии: новость фестиваля (метки «срочно» и «изменение», скрыть нельзя), инсайт и материал, «Ментор time», «Реклама · Экспонент» или «Партнёр», интро, интро с #запрос, интро с #ивент, дайджест дня.',
-        'Кнопки по виду записи: «Хочу познакомиться» и «Откликнуться» ведут в F11, «Встреча» в выбор окна, «+ Путь» добавляет в «Мой путь», «Записаться» в «Менторские», «Иду» меняет отметку и счётчик, «Чат встречи» открывает чат. Карточка целиком открывает R4.',
-        'Состояния: фильтр без записей, настройка «Только в этот раз», своя запись с пометкой «проверит модератор», запись скрыта жалобой.'
+        'Сегменты «Лента» и «Мой чат», пилюли-фильтры «Запросы», «Инсайты», «Питчи», «Фото и события», чип «Круг», кнопка «Настроить» (R2), плавающая «+» (R3).',
+        'Секция «Важное»: закреплённые сообщения организаторов — при любом фильтре и круге. Ниже поток «Для вас»: записи ранжируются по вашему профилю и демо-часам, не больше двух подряд от одного автора.',
+        'Карточка записи: тип, автор или компания со стендом, текст, до трёх тегов из словаря «Задачи» и меток сферы. Действия: «Откликнуться» у запроса, «Сохранить», «Почему вы это видите», переход в карточку R4.',
+        'Состояния: фильтр без записей, настройка «Только в этот раз», своя запись на проверке, запись скрыта жалобой или настройкой.'
       ],
       rules: [
-        'Источники ленты: организаторы, экспоненты и партнёры, интро участников; внешних лент и соцсетей нет.',
-        'Новости фестиваля и записи партнёров скрыть нельзя (замок); остальные виды скрываются настройкой.',
-        'У постов экспонентов пометка «Решения для роста бизнеса» или «Партнёр»; пакет не показывается.',
-        'Рекламные посты участников запрещены; участники публикуют только интро с тегами #запрос и #ивент.',
-        'Посты экспонентов подписаны «Реклама · Экспонент» (честная пометка рекламы); в строке автора стенд, пакет не показывается.',
-        'Отметка «Иду» не создаёт записи в расписании; когда мест нет, вместо неё «Мест нет». Порядок записей по времени публикации, срочные новости закреплены сверху.'
+        'Источники ленты: организаторы, компании-участники и записи участников; внешних лент и соцсетей нет.',
+        'Важные сообщения организаторов показываются всегда и не сужаются фильтрами и кругом (D-72); записи компаний — не чаще одной из шести подряд (D-62).',
+        'Скрытые настройкой виды и авторы не попадают в ленту; «Важное» и свои записи видны всегда.',
+        'Отметка «Иду» не создаёт записи в расписании; когда мест нет, вместо неё «Мест нет».'
       ],
-      depends: ['D-33', 'D-34', 'D-35', 'D-36', 'D-54']
+      depends: ['D-33', 'D-62', 'D-72', 'D-54']
     },
     html(ctx) {
-      const f = KIND_IDS.indexOf(ctx.param) >= 0 ? ctx.param : 'all';
-      const posts = sortedPosts().filter(visible);
-      const cnt = {}; posts.forEach(p => { cnt[p.kind] = (cnt[p.kind] || 0) + 1; });
-      /* срочные новости организаторов закреплены над лентой при любом фильтре (в фильтре «Новости» они стоят в самом списке) */
-      const pinned = f === 'news' ? [] : posts.filter(isUrgent);
-      const list = (f === 'all' ? posts : posts.filter(p => p.kind === f)).filter(p => pinned.indexOf(p) < 0);
-      const total = f === 'all' ? posts.length : list.length;
+      const L = feedLogic();
+      const fids = ['all'].concat(L ? L.FILTERS.map(x => x.id) : []);
+      const f = fids.indexOf(ctx.param) >= 0 ? ctx.param : 'all';
+      const rows = rankedRows(f);
+      const pinned = rows.filter(r => isPinnedPost(r.post || r));
+      const stream = rows.filter(r => !isPinnedPost(r.post || r));
+      const all = rankedRows('all');
+      const streamAll = all.filter(r => !isPinnedPost(r.post || r));
+      /* счётчики пилюль — по потоку «Для вас» без фильтра вида */
+      const pillN = fid => {
+        const fl = L && L.FILTERS.find(x => x.id === fid);
+        if (!fl) return 0;
+        return streamAll.filter(r => fl.types.indexOf((r.post || r).type) >= 0).length;
+      };
 
-      let chips = '<button class="chip fd-chip' + (f === 'all' ? ' on' : '') + '" data-go="R1">Все <span class="fd-n">' + posts.length + '</span></button>';
-      kinds().forEach(k => {
-        if (!cnt[k.id] && f !== k.id) return;
-        chips += '<button class="chip fd-chip' + (f === k.id ? ' on' : '') + '" data-go="R1/' + k.id + '">' + esc(k.short) +
-          ' <span class="fd-n">' + (cnt[k.id] || 0) + '</span></button>';
+      let chips = '<button class="chip fd-chip' + (f === 'all' ? ' on' : '') + '" data-go="R1">Все <span class="fd-n">' + all.length + '</span></button>';
+      (L ? L.FILTERS : []).forEach(fl => {
+        const n = pillN(fl.id);
+        if (!n && f !== fl.id) return;
+        chips += '<button class="chip fd-chip' + (f === fl.id ? ' on' : '') + '" data-go="R1/' + fl.id + '">' + esc(fl.label) +
+          ' <span class="fd-n">' + n + '</span></button>';
       });
 
-      const hiddenKinds = Object.keys(cfg().hidden).filter(k => cfg().hidden[k]).length;
+      const hiddenTypes = Object.keys(cfg().hidden).filter(k => cfg().hidden[k]).length;
+      const hiddenPeople = (cfg().people || []).length;
       const note = S.once
         ? '<div class="banner info fd-notice">' + icon('eye') + '<div class="grow"><div class="b-title">Настройка только на этот раз</div>' +
           '<div class="cap">Сохранённая настройка вернётся, когда вы выйдете из раздела «Лента».</div>' +
@@ -420,31 +488,40 @@
         '<div class="banner info fd-notice">' + icon('info') + '<div class="grow"><div class="b-title">' + (n.kind === 'approve' ? 'Модератор одобрил' : 'Решение модератора') + '</div>' +
         '<div class="cap">' + esc(n.text) + '</div><button class="feed-link" data-act="r-notice-seen" data-arg="' + esc(n.id) + '">Понятно</button></div></div>').join('');
 
-      const filterLabel = f === 'all' ? 'Все виды' : (kindById(f) || {}).label;
-      const meta = '<div class="fd-meta"><span class="cap"><b>' + esc(filterLabel) + '</b> · ' + total + ' ' +
-        plural(total, ['запись', 'записи', 'записей']) + (hiddenKinds ? ' · скрыто видов: ' + hiddenKinds : '') + '</span>' +
+      const filterLabel = f === 'all' ? 'Все записи' : ((L.FILTERS.find(x => x.id === f) || {}).label || 'Все записи');
+      const meta = '<div class="fd-meta"><span class="cap"><b>' + esc(filterLabel) + '</b> · ' + rows.length + ' ' +
+        plural(rows.length, ['запись', 'записи', 'записей']) +
+        (hiddenTypes + hiddenPeople ? ' · скрыто: ' + (hiddenTypes + hiddenPeople) : '') + '</span>' +
         '<button class="btn btn-secondary btn-sm fd-b" data-go="R2">' + icon('cog') + 'Настроить</button></div>';
 
       const pin = pinned.length
-        ? '<section class="fd-pinbox" aria-label="Закреплено"><div class="fd-pinhead">' + icon('pin') + '<b>Закреплено</b><span class="cap">срочное от организаторов</span></div>' +
-          '<div class="fd-list">' + pinned.map(p => cardHTML(p, { pinned: true })).join('') + '</div></section>'
+        ? '<section class="fd-pinbox" aria-label="Важное"><div class="fd-pinhead">' + icon('pin') + '<b>Важное</b><span class="cap">закреплено организаторами</span></div>' +
+          '<div class="fd-list">' + pinned.map(r => cardHTML(r.post || r, { pinned: true })).join('') + '</div></section>'
         : '';
-      const body = list.length
-        ? '<div class="fd-list">' + list.map(p => cardHTML(p)).join('') + '</div>'
+      const list = stream.length
+        ? '<div class="fd-list">' + stream.map(r => cardHTML(r.post || r)).join('') + '</div>'
         : emptyBox('Записей нет', f === 'all'
           ? 'Все виды скрыты настройкой или записи закончились. Включите виды в настройке ленты.'
-          : 'В этом виде пока ничего нет или он скрыт настройкой. Посмотрите все записи.',
-        '<button class="btn btn-secondary btn-sm fd-b" data-go="' + (f === 'all' ? 'R2' : 'R1') + '">' + (f === 'all' ? 'Настроить ленту' : 'Показать все') + '</button>');
+          : 'В этом фильтре пока ничего нет или он скрыт настройкой. Посмотрите все записи.',
+          '<button class="btn btn-secondary btn-sm fd-b" data-go="' + (f === 'all' ? 'R2' : 'R1') + '">' + (f === 'all' ? 'Настроить ленту' : 'Показать все') + '</button>');
 
       const myChats = (F.CHATS || []).filter(c => c.kind === 'meetup' && isMemberOf(c));
       const teaser = '<button class="card interactive fd-teaser" data-go="R5">' + icon('chat') +
         '<span class="grow"><b>Мой чат</b><span class="cap">Чат по билету «' + esc(F.ME.tariff) + '» и ' + myChats.length + ' ' +
         plural(myChats.length, ['чат встречи', 'чата встреч', 'чатов встреч']) + '</span></span>' + icon('chevR') + '</button>';
 
+      /* просмотр ленты — событие аналитики feed_post_viewed по записям потока (до 20, один раз на адрес) */
+      const hkey = location.hash;
+      if (S.feedSeen !== hkey && F.track) {
+        S.feedSeen = hkey;
+        rows.slice(0, 20).forEach((r, i) => { const p = r.post || r; F.track('feed_post_viewed', { post_id: p.id, type: p.type, position: i }); });
+      }
+
       return '<div class="scr">' +
-        D.head({ eyebrow: 'Лента и чаты', title: 'Лента', sub: 'Новости фестиваля, инсайты и интро участников', paren: paren('сначала срочное, затем новое') }) +
+        D.head({ eyebrow: 'Лента и чаты', title: 'Лента', sub: 'Важное от организаторов и записи для вас', paren: paren('для вас — по вашему профилю') }) +
         seg('R1') + D.chipRail(chips) +
-        '<div class="fd-body">' + notices + note + meta + pin + body + (f === 'all' ? teaser : '') + '</div>' +
+        '<div class="fd-body">' + notices + note + (D.circle ? D.circle.bar() : '') + meta + pin + myPostsHTML() +
+        '<div class="sec-title fd-sec">Для вас</div>' + list + (f === 'all' ? teaser : '') + '</div>' +
         '</div>' +
         /* плавающая «+» лежит рядом с .scr в оболочке экрана: не прокручивается и не входит в сетку содержимого */
         '<div class="fd-fab-wrap"><button class="fd-fab" data-go="R3" aria-label="Новая запись">' + icon('plus') + '</button></div>';
@@ -462,10 +539,86 @@
     const on = !isGoing(p);
     if (on && noSeats(p)) { D.toast('Мест нет: все места на встречу заняты'); return; }
     S.going[p.id] = on;
+    if (on && F.track) { F.track('feed_post_action', { action: 'going', type: p.type }); }
     D.toast(on ? 'Отметка «Иду» поставлена. В расписание встреча не добавляется' : 'Отметка «Иду» снята');
     D.rerender();
   });
   D.action('r-file', el => D.toast('Файл «' + el.dataset.arg + '» откроется на телефоне; в демо он не загружается'));
+
+  /* «Сохранить» — feed.save/unsave в состоянии FIX.S4.feed (одно сохранение от человека, свою запись нельзя) */
+  D.action('r-save', el => {
+    const L = feedLogic(), st = feedSt();
+    const p = F.post(el.dataset.arg);
+    if (!p || !L || !st) { D.toast('Не удалось сохранить запись'); return; }
+    const on = savedByMe(p);
+    const r = on ? L.unsave(st, p.id, 'me') : L.save(st, p.id, 'me');
+    if (r.ok) {
+      if (F.track) { F.track('feed_post_action', { action: 'save', type: p.type }); }
+      if (!on && F.POINTS) { try { F.POINTS.saved(p.id); } catch (e) { /* пилот баллов не должен ломать сохранение */ } }
+      D.toast(on ? 'Запись убрана из сохранённых' : 'Запись сохранена');
+      D.rerender();
+    } else {
+      D.toast(r.code === 'forbidden' ? 'Свою запись сохранять не нужно' : 'Не удалось сохранить запись');
+    }
+  });
+
+  /* «Откликнуться» на запрос — feed.respond: отклик создаёт знакомство через meet (ctx.sendIntro),
+     отказ знакомства возвращается как есть, состояние ленты не меняется */
+  D.action('r-respond', el => {
+    const L = feedLogic(), st = feedSt();
+    const p = F.post(el.dataset.arg);
+    if (!p || !L || !st) { D.toast('Запись не найдена'); return; }
+    const ctx = {
+      now: nowMin(),
+      profile: viewerProfile(),
+      sendIntro: (from, to, ci) => {
+        if (from !== 'me' || !F.MEET4 || !F.MEET4.sendIntro) { return { ok: false, code: 'forbidden' }; }
+        const r = F.MEET4.sendIntro({
+          to: to,
+          reason: ('Отклик на запрос в ленте: ' + (p.text || '')).slice(0, 280),
+          context: { kind: 'request', id: ci && ci.postId }
+        });
+        return r && r.ok
+          ? { ok: true, intro: r.intro, introId: (r.intro && r.intro.id) || null }
+          : { ok: false, code: (r && r.code) || 'conflict' };
+      }
+    };
+    const r = L.respond(st, p.id, 'me', ctx);
+    if (r.ok) {
+      if (F.track) {
+        F.track('feed_post_action', { action: 'respond', type: p.type });
+        if (r.ae) { try { F.track(r.ae.name, r.ae.props); } catch (e) { /* событие не критично */ } }
+      }
+      D.toast(r.intro ? 'Отклик отправлен: знакомство создано' : 'Отклик сохранён');
+      D.rerender();
+      return;
+    }
+    const WHY = {
+      request_expired: 'Срок запроса истёк', already_responded: 'Вы уже откликнулись',
+      invalid_state: 'Запрос уже закрыт или на него уже откликнулись', forbidden: 'Нельзя откликнуться на свою запись',
+      not_found: 'Запись не найдена', limit_recipient_day: 'Суточный лимит обращений к этому участнику исчерпан',
+      paused_after_decline: 'Участник недавно отказал в знакомстве — действует пауза',
+      not_accepting: 'Участник сейчас не принимает обращения', blocked: 'Обращения к участнику закрыты'
+    };
+    D.toast(WHY[r.code] || 'Не получилось откликнуться на запрос');
+    if (r.code === 'already_responded' || r.code === 'invalid_state' || r.code === 'request_expired') { D.rerender(); }
+  });
+
+  /* «Почему вы это видите» — feed.why: до двух причин шаблонами словаря, без значений профиля */
+  D.action('r-why', el => {
+    const L = feedLogic(), st = feedSt();
+    const p = F.post(el.dataset.arg);
+    if (!p || !L || !st) { return; }
+    let why = [];
+    try { why = L.why(st, 'me', p, rankCtx()) || []; } catch (e) { why = []; }
+    const items = why.length
+      ? why.map(w => '<div class="fd-why-i">' + icon('spark') + '<span>' + esc(w.text) + '</span></div>').join('')
+      : '<div class="cap">Запись показана всем участникам без персонального подбора.</div>';
+    D.openSheet('<div class="sheet-title">Почему вы это видите</div>' +
+      '<div class="fd-whylist">' + items + '</div>' +
+      '<p class="cap" style="margin-top:12px">Порядок и подбор записей меняются вместе с вашим профилем и временем фестиваля.</p>' +
+      '<button class="btn btn-secondary btn-block" data-act="sheet-close">Понятно</button>');
+  });
 
   /* участие в чате: общий помощник для R1 и экранов чатов */
   const skey = (c, arch) => (arch ? 'arch:' : '') + c.id;   // у архивного примера своё состояние: выход из него не затрагивает живой чат
@@ -476,8 +629,7 @@
   }
 
   /* ======================= R2 Настройка ленты ======================= */
-  const R2_KIND_ORDER = ['insight', 'mentor', 'ad', 'intro', 'ask', 'event', 'digest'];
-  const R2_DESC = { ad: 'Посты экспонентов фестиваля с пометкой' };
+  const R2_KIND_ORDER = ['insight', 'request', 'pitch', 'photo', 'event', 'company'];
   const cloneCfg = c => ({ hidden: Object.assign({}, c.hidden), people: c.people.slice() });
 
   D.register('R2', {
@@ -488,31 +640,32 @@
       fr: ['FR-FEED-03', 'FR-FEED-04'],
       ac: ['AC-FEED-03', 'AC-FEED-04'],
       what: [
-        'Переключатели видов записей: инсайты и материалы, «Ментор time», посты экспонентов, интро, #запрос, #ивент, дайджест дня.',
-        'Замки на «Новости фестиваля» и «Партнёры» с подписью «скрыть нельзя».',
+        'Переключатели видов записей: инсайты, запросы, питчи, фото, события и компании.',
+        'Одна строка про «Важное»: важные сообщения организаторов показываются всегда (D-72).',
         'Список скрытых людей с кнопкой «Вернуть» (скрыть автора можно в карточке записи R4).',
         'Кнопки «Сохранить» (настройка действует всегда) и «Только в этот раз» (настройка не сохраняется).',
         'Выход из экрана с несохранёнными изменениями открывает лист «Сохранить настройки?» с выбором «Сохранить», «Не сохранять», «Остаться».'
       ],
       rules: [
-        'Новости фестиваля и записи партнёров скрыть нельзя (D-35); посты экспонентов скрываются настройкой (трактовка заказчика не уточнена).',
+        'Важные сообщения организаторов показываются всегда и настройкой не отключаются (D-72); остальные виды скрываются настройкой.',
         'Скрытый вид и скрытый человек не попадают в ленту и в уведомления типа «Лента».',
         '«Только в этот раз» применяется до выхода из раздела и не меняет сохранённую настройку.'
       ],
-      depends: ['D-35', 'D-54']
+      depends: ['D-72', 'D-54']
     },
     html(ctx) {
       const st = ctx.state;
       if (!st.draft) st.draft = cloneCfg(cfg());
       const d = st.draft;
+      const types = (F.FEED_TYPES || []).filter(t => !t.locked);
       const rows = R2_KIND_ORDER.map(id => {
-        const k = kindById(id); if (!k) return '';
+        const k = types.find(t => t.id === id) || { id: id, label: id, desc: '' };
         return '<label class="toggle-row fd-set"><span class="fd-set-t"><span class="tr-title">' + esc(k.label) + '</span>' +
-          '<span class="tr-sub">' + esc(R2_DESC[id] || k.desc) + '</span></span>' +
+          '<span class="tr-sub">' + esc(k.desc || '') + '</span></span>' +
           '<span class="toggle"><input type="checkbox" data-act="r2-kind" data-arg="' + id + '"' + (d.hidden[id] ? '' : ' checked') + ' aria-label="' + esc(k.label) + '"><span class="tr"></span></span></label>';
       }).join('');
-      const lock = (title, sub) => '<div class="toggle-row fd-set fd-lockrow"><span class="fd-set-t"><span class="tr-title">' + esc(title) + '</span>' +
-        '<span class="tr-sub">' + esc(sub) + '</span></span><span class="fd-lockbadge">' + icon('lock') + 'скрыть нельзя</span></div>';
+      const importantRow = '<div class="toggle-row fd-set"><span class="fd-set-t"><span class="tr-title">Важное</span>' +
+        '<span class="tr-sub">Важные сообщения организаторов показываются всегда</span></span></div>';
       const ppl = d.people.length
         ? d.people.map(id => {
           const pe = F.person(id) || { name: id, role: '', company: '' };
@@ -520,13 +673,13 @@
             '<span class="fd-who"><span class="fd-name">' + esc(pe.name) + '</span><span class="fd-sub">' + esc([pe.role, pe.company].filter(Boolean).join(' · ')) + '</span></span></button>' +
             '<button class="btn btn-secondary btn-sm fd-b" data-act="r2-unhide" data-arg="' + esc(id) + '">Вернуть</button></div>';
         }).join('')
-        : '<div class="fd-none cap">Вы никого не скрывали. Скрыть автора интро можно в карточке записи.</div>';
+        : '<div class="fd-none cap">Вы никого не скрывали. Скрыть автора записи можно в её карточке.</div>';
       const reported = Object.keys(S.reported).length;
       return '<div class="scr">' +
-        D.head({ back: 'R1', eyebrow: 'Лента', title: 'Настройка ленты', sub: 'Какие записи показывать', paren: paren('новости и партнёров скрыть нельзя') }) +
+        D.head({ back: 'R1', eyebrow: 'Лента', title: 'Настройка ленты', sub: 'Какие записи показывать', paren: paren('важное показывается всегда') }) +
         '<div class="fd-body">' +
         '<div class="sec-title fd-sec">Виды записей</div>' +
-        '<div class="card fd-box">' + lock('Новости фестиваля', 'Срочные сообщения и изменения программы') + lock('Партнёры', 'Записи партнёров фестиваля') + rows + '</div>' +
+        '<div class="card fd-box">' + importantRow + rows + '</div>' +
         '<div class="sec-title fd-sec">Скрытые люди</div>' +
         '<div class="card fd-box">' + ppl + '</div>' +
         (reported ? '<div class="cap">Скрыто жалобами: ' + reported + ' ' + plural(reported, ['запись', 'записи', 'записей']) + '. Решение принимает модератор.</div>' : '') +
@@ -585,91 +738,206 @@
     go('R1');
   });
 
-  /* ======================= R3 Новая запись ======================= */
+  /* ======================= R3 Новая запись (W4-B2: типы Post, feed.validate/create) ======================= */
+  /* Виды формы — типы записи Post для участника (DEV_05 6.1): инсайт, запрос, питч, фото, событие.
+     Проверка и создание — только через FIX.feedValidate/feedCreatePost → FIX.logic.feed над FIX.S4.feed. */
   const R3_OPTS = [
-    ['intro', 'Интро', 'Расскажите, кто вы и чем занимаетесь'],
-    ['ask', 'Интро с #запрос', 'Ищете партнёра, решение или совет'],
-    ['event', 'Интро с #ивент', 'Приглашаете за стол и в чат встречи']
+    ['insight', 'Инсайт', 'Выводы сессий, материалы и заметки'],
+    ['request', 'Запрос', 'Что вам нужно от участников фестиваля'],
+    ['pitch', 'Питч', 'Предложение в ответ на чужой запрос'],
+    ['photo', 'Фото', 'Снимок с площадки или встречи'],
+    ['event', 'Событие', 'Приглашаете за стол и в чат встречи']
   ];
   const lim = () => (F.FEED_LIMIT || { intro: 400, minIntro: 20 });
+  /* ключ лимита feed.max_chars по типу записи (TEXT_LIMIT_KEY в feed.js) */
+  const CHAR_KEY = { insight: 'insight', request: 'request_context', pitch: 'pitch', photo: 'caption', event: 'caption', company: 'insight', important: 'insight' };
+  function charLimit(type) {
+    try { return (F.logic && F.logic.params ? F.logic.params.get('feed.max_chars') : {})[CHAR_KEY[type] || 'insight'] || 400; }
+    catch (e) { return 400; }
+  }
+  function photosMax() { try { return (F.logic && F.logic.params ? F.logic.params.get('feed.photos_max') : 4) || 4; } catch (e) { return 4; } }
+  function tagsMax() { try { return (F.logic && F.logic.params ? F.logic.params.get('feed.tags_max') : 3) || 3; } catch (e) { return 3; } }
+  function dictEntries(kind) { try { return (F.dict && F.dict.list ? F.dict.list(kind) : []) || []; } catch (e) { return []; } }
+  function dictName(kind, id) { try { return (F.dict && F.dict.name ? F.dict.name(kind, id) : id) || id; } catch (e) { return id; } }
+  const FEED_PHOTOS = () => (F.FEED_PHOTOS || []);
 
+  /* подсказки по кодам отказа feed.validate (тексты — словарь экрана, правила не дублируются) */
+  const VWHY = {
+    contains_phone: 'В тексте телефон: контакты открываются после знакомства.',
+    contains_email: 'В тексте e-mail: контакты открываются после знакомства.',
+    contains_link: 'В записи нельзя внешние ссылки. Расскажите о себе словами.',
+    contains_handle: 'В записи нельзя имя пользователя или @-ник.',
+    profanity: 'В записи недопустимая лексика. Переформулируйте текст.',
+    price_in_pitch: 'В питче нельзя указывать цены, скидки и промокоды.',
+    too_long: 'Слишком длинно.',
+    required_missing: 'Заполните обязательные поля записи.',
+    tags_invalid: 'Теги — только из словаря «Задачи» и меток сферы, не больше ' + tagsMax() + '.',
+    photos_limit: 'Не больше ' + photosMax() + ' фото в записи.',
+    photo_too_big: 'Фото больше 5 МБ не принимаются.',
+    daily_limit: 'Лимит — 3 записи в сутки. Продолжите завтра.',
+    quota_exceeded: 'Лимит записей компании по пакету исчерпан.',
+    forbidden_type: 'Этот вид записи вам недоступен.',
+    validation_failed: 'Проверьте поля записи: срок, время или формат.',
+    muted: 'Публикация временно ограничена модератором.',
+    forbidden: 'Публикация временно ограничена.',
+    no_state: 'Лента недоступна.'
+  };
+  function vmsg(code, fields) {
+    if (code === 'too_long') { const l = fields && fields.limit; return 'Слишком длинно: не больше ' + (l || charLimit('insight')) + ' знаков'; }
+    return VWHY[code] || 'Запись не прошла проверку.';
+  }
+
+  /* черновик формы → draft для feed.validate/create */
+  function r3Draft(st) {
+    const t = (st.text || '').trim();
+    const d = { type: st.kind, text: t, tags: (st.tags || []).slice() };
+    const ph = (st.photos || []).map(x => ({ id: x.id, mb: 0.02 }));
+    if (ph.length) d.photos = ph;
+    if (st.kind === 'request') {
+      d.seek = st.seek; d.until = (st.until || '').trim() || '28.02';
+      d.context = t; if (st.task) d.task = st.task;
+    } else if (st.kind === 'pitch') {
+      d.pitch = { who: (st.pitchWho || '').trim(), offer: t, seekWho: st.pitchSeek };
+      if (st.pitchOfferKind) d.pitch.offerKind = st.pitchOfferKind;
+    } else if (st.kind === 'photo') {
+      d.photos = ph; d.context = t;
+    } else if (st.kind === 'event') {
+      const m = /(\d\d\.\d\d)\s*·\s*(\d\d:\d\d)\s*·\s*(.*)$/.exec((st.when || '').trim());
+      if (m && F.logic && F.logic.time) { d.event = { start: F.logic.time.abs(m[1], m[2]), place: m[3] }; }
+      else { d.event = { start: -1, place: '' }; }
+    }
+    return d;
+  }
+
+  /* живая проверка формы: сначала структура/подсказки полей, затем feed.validate (правила не дублируются) */
   function r3Check(st) {
-    const t = (st.text || '').trim(), e = {};
-    if (t.length < lim().minIntro) e.text = 'Напишите ещё хотя бы ' + (lim().minIntro - t.length) + ' ' + plural(lim().minIntro - t.length, ['знак', 'знака', 'знаков']);
-    else if (t.length > lim().intro) e.text = 'Слишком длинно: не больше ' + lim().intro + ' знаков';
-    else if (badContent(t)) e.text = BAD_TEXT;
-    if (st.kind === 'event') {
+    const t = (st.text || '').trim(), e = {}, type = st.kind || 'insight';
+    const limC = charLimit(type), minC = lim().minIntro;
+    const needsText = type !== 'photo';                 // у фото подпись необязательна, у остальных текст — ядро записи
+    if (needsText && !t.length) e.text = 'Напишите текст записи';
+    else if (t.length && t.length < minC) e.text = 'Напишите ещё хотя бы ' + (minC - t.length) + ' ' + plural(minC - t.length, ['знак', 'знака', 'знаков']);
+    else if (t.length > limC) e.text = 'Слишком длинно: не больше ' + limC + ' ' + plural(limC, ['знак', 'знака', 'знаков']);
+    if (type === 'request' && !(st.seek)) e.seek = 'Выберите, что вы ищете';
+    if (type === 'request' && !(st.until || '').trim()) e.until = 'Укажите срок актуальности запроса';
+    if (type === 'pitch' && !(st.pitchWho || '').trim()) e.pitchWho = 'Укажите, кто вы';
+    if (type === 'pitch' && !(st.pitchSeek)) e.pitchSeek = 'Укажите, чего вы ищете';
+    if (type === 'photo' && !(st.photos || []).length) e.photos = 'Выберите хотя бы одно фото';
+    if (type === 'event') {
       const w = (st.when || '').trim();
       if (w.length < 6) e.when = 'Укажите, когда и где вы встречаетесь';
-      else if (badContent(w)) e.when = BAD_TEXT;
     }
+    if (Object.keys(e).length) return e;
+    /* feed.validate — единый источник правил: контакты, лексика, цены в питче, лимиты, очередь */
+    const v = F.feedValidate ? F.feedValidate(r3Draft(st)) : { ok: true };
+    if (!v.ok) e.__v = vmsg(v.code, v.fields);
     return e;
   }
-  function nextPostId() { let n = 16; while (F.post('fp' + n)) n++; return 'fp' + n; }
 
-  /* предпросмотр записи в листе подтверждения */
+  /* предпросмотр записи в листе подтверждения (вид Post — как в состоянии ленты) */
   function previewHTML(st) {
-    const p = { kind: st.kind, tags: st.kind === 'ask' ? ['#запрос'] : st.kind === 'event' ? ['#ивент'] : [], review: true,
-      author: { type: 'person', ref: 'me' }, time: '' };
+    const type = st.kind || 'insight';
+    const p = { type: type, authorId: 'me', authorKind: 'participant', state: 'pending',
+      createdAt: nowMin(), time: '', saves: 0, responses: 0, reports: 0, tags: (st.tags || []).slice(), photos: (st.photos || []).map(x => ({ name: x.name })) };
+    if (type === 'request') { p.seek = st.seek; p.until = (st.until || '').trim() || '28.02'; p.reqState = 'open'; }
+    if (type === 'pitch' && st.pitchWho) { p.pitch = { who: st.pitchWho, offer: (st.text || '').trim(), seekWho: st.pitchSeek }; }
+    if (type === 'event') { p.whenWhere = (st.when || '').trim(); }
     return '<div class="card fd-preview fd-card fd-t-' + viewOf(p).tone + '">' + kindRow(p, { noTime: true }) + authorRow(p, { plain: true }) + tagsRow(p) +
       '<p class="fd-text full">' + esc(st.text.trim()) + '</p>' +
-      (st.kind === 'event' ? '<div class="fd-when">' + icon('pin') + '<span>' + esc(st.when.trim()) + '</span></div>' : '') + '</div>';
+      (type === 'event' ? '<div class="fd-when">' + icon('pin') + '<span>' + esc(st.when.trim()) + '</span></div>' : '') + '</div>';
+  }
+
+  function seekOptions(sel, idp) {
+    return dictEntries('SEEK').map(s =>
+      '<option value="' + esc(s.id) + '"' + (sel === s.id ? ' selected' : '') + '>' + esc(dictName('SEEK', s.id)) + '</option>').join('');
+  }
+  function tagChipsHTML(st) {
+    const all = dictEntries('TASKS').map(t => ({ id: t.id, name: dictName('TASKS', t.id) }))
+      .concat(dictEntries('LABELS').map(t => ({ id: t.id, name: dictName('LABELS', t.id) })));
+    const on = st.tags || [];
+    return '<div class="fd-tagbox">' + all.map(t =>
+      '<button class="chip fd-tag' + (on.indexOf(t.id) >= 0 ? ' on' : '') + '" data-act="r3-tag" data-arg="' + esc(t.id) + '">' + esc(t.name) + '</button>').join('') + '</div>' +
+      '<div class="cap">Теги из словаря «Задачи» и меток сферы, до ' + tagsMax() + '.</div>';
+  }
+  function photosHTMLForm(st) {
+    const on = st.photos || [], mx = photosMax();
+    const thumbs = FEED_PHOTOS().map(ph =>
+      '<button class="fd-thumb' + (on.some(x => x.id === ph.id) ? ' on' : '') + '" data-act="r3-photo" data-arg="' + esc(ph.id) + '" aria-pressed="' + on.some(x => x.id === ph.id) + '">' +
+      '<img src="' + esc(ph.src) + '" alt="' + esc(ph.name) + '" loading="lazy"></button>').join('');
+    return '<div class="fd-photosel"><div class="fd-thumbrow">' + thumbs + '</div>' +
+      '<div class="fd-fline"><span class="cap">Встроенные снимки или «Без фото». До ' + mx + ' фото, до 5 МБ каждое; геоданные удаляются.</span>' +
+      (on.length ? '<button class="btn btn-ghost btn-sm fd-b" data-act="r3-photo-clear">Без фото</button>' : '') + '</div></div>';
   }
 
   D.register('R3', {
     tab: 'R1',
     meta: {
       title: 'R3 · Новая запись',
-      role: 'Участник: публикация интро',
+      role: 'Участник: публикация записи ленты',
       fr: ['FR-FEED-02', 'FR-FEED-05', 'FR-FEED-06', 'FR-CHAT-01'],
       ac: ['AC-FEED-02', 'AC-FEED-05', 'AC-FEED-06', 'AC-CHAT-01'],
       what: [
-        'Выбор вида: «Интро», «Интро с #запрос», «Интро с #ивент»; в поле прозрачный пример-подсказка и кнопка «Вставить пример».',
-        'Для #ивент поле «когда и где» и кнопка «Создать чат встречи» (переход в R7).',
-        'Правило «рекламные посты запрещены, о бизнесе рассказывают через интро», пометка «запись проверит модератор».',
-        'Публикация только по кнопке и после подтверждения в листе с предпросмотром; новая запись попадает в ленту с пометкой «Проверит модератор».',
-        'Состояния: короткий и слишком длинный текст, внешняя ссылка или телефон (отклоняются), не заполнено «когда и где», чат уже создан.'
+        'Выбор типа записи: «Инсайт», «Запрос», «Питч», «Фото», «Событие»; в поле прозрачный пример-подсказка и кнопка «Вставить пример».',
+        'Теги — только из словаря «Задачи» и меток сферы, до трёх; у запроса — «что ищете» и срок, у питча — кто, что предлагаете и кого ищете, у фото — выбор снимка, у события — «когда и где» и чат встречи.',
+        'Проверка записи — правилами ленты: телефоны, e-mail, внешние ссылки, имена пользователей и нецензурная лексика отклоняются; цены и промокоды в питче запрещены; слова о здоровье и частной жизни отправляют запись на проверку (RW-LEG-05); лимит — 3 записи в сутки, первая запись автора проходит премодерацию.',
+        'Публикация только по кнопке и после подтверждения в листе с предпросмотром; запись видна автору сразу, участникам — по правилам очереди.',
+        'Состояния: короткий и слишком длинный текст, не заполнены обязательные поля вида, отклонено автофильтром.'
       ],
       rules: [
-        'Участник публикует только интро, при желании с тегами #запрос и #ивент; других способов создать запись нет.',
-        'Рекламные посты участников запрещены (D-35). Внешние ссылки и телефоны автофильтр отклоняет, внутренние ссылки допустимы.',
-        'Лимит длины интро — параметр, значение заказчик не задал: в демо 400 знаков, минимум 20.',
-        'Место для #ивент организует автор, приложение его не бронирует; запись #ивент не создаёт сессии, записи на сессию и файла календаря.'
+        'Участник публикует запись одного из пяти типов: инсайт, запрос, питч, фото, событие; других способов создать запись нет.',
+        'Платные публикации в ленте доступны только компаниям по пакету (D-62); запись компании проходит предварительную проверку менеджера Экспо.',
+        'Лимиты длины — параметры feed.max_chars: инсайт 600, контекст запроса 280, питч 400, подпись к фото и событию 280 знаков.',
+        'Место для события организует автор, приложение его не бронирует; запись-событие не создаёт сессии, записи на сессию и файла календаря.'
       ],
-      depends: ['D-34', 'D-35', 'D-33', 'D-54']
+      depends: ['D-62', 'D-33', 'D-34', 'D-54', 'RW-FEED-08', 'RW-LEG-05']
     },
     html(ctx) {
       const st = ctx.state;
-      st.kind = st.kind || 'intro'; st.text = st.text || ''; st.when = st.when || '';
+      st.kind = st.kind || 'insight'; st.text = st.text || ''; st.when = st.when || '';
+      st.tags = st.tags || []; st.photos = st.photos || [];
+      st.seek = st.seek || 'partners'; st.until = st.until || '28.02';
+      st.pitchWho = st.pitchWho || ''; st.pitchSeek = st.pitchSeek || 'clients'; st.pitchOfferKind = st.pitchOfferKind || '';
       const prompt = F.FEED_PROMPTS || {};
       const opts = R3_OPTS.map(o =>
         '<button class="fd-opt' + (st.kind === o[0] ? ' on' : '') + '" data-act="r3-kind" data-arg="' + o[0] + '" role="radio" aria-checked="' + (st.kind === o[0]) + '">' +
         '<span class="fd-radio"></span><span class="fd-set-t"><span class="tr-title">' + esc(o[1]) + '</span><span class="tr-sub">' + esc(o[2]) + '</span></span></button>').join('');
       const ch = st.chatId ? F.chat(st.chatId) : null;
-      const eventBlock = st.kind === 'event'
-        ? '<div class="field"><label for="r3-when">Когда и где</label>' +
+      const isReq = st.kind === 'request', isPitch = st.kind === 'pitch', isPhoto = st.kind === 'photo', isEv = st.kind === 'event';
+      const extra =
+        (isReq ? '<div class="fd-grid2">' +
+          '<div class="field"><label for="r3-seek">Что вы ищете</label><select class="input" id="r3-seek">' + seekOptions(st.seek) + '</select></div>' +
+          '<div class="field"><label for="r3-until">Актуально до</label><input class="input" id="r3-until" type="text" autocomplete="off" placeholder="28.02" value="' + esc(st.until) + '">' +
+          '<div class="hint">Запрос закроется по сроку или когда вы отметите «Помогло».</div></div></div>' : '') +
+        (isPitch ? '<div class="fd-grid2">' +
+          '<div class="field"><label for="r3-pwho">Кто вы</label><input class="input" id="r3-pwho" type="text" autocomplete="off" maxlength="80" placeholder="Например: «АгроТрейд», склад в Краснодаре" value="' + esc(st.pitchWho) + '"></div>' +
+          '<div class="field"><label for="r3-pseek">Кого ищете</label><select class="input" id="r3-pseek">' + seekOptions(st.pitchSeek) + '</select></div></div>' +
+          '<div class="field"><label for="r3-pkind">Что предлагаете (необязательно)</label><select class="input" id="r3-pkind"><option value="">—</option>' + seekOptions(st.pitchOfferKind || '', 'pk') + '</select>' +
+          '<div class="hint">В питче нельзя цены, скидки и промокоды.</div></div>' : '') +
+        (isPhoto || !isEv ? photosHTMLForm(st) : '') +
+        tagChipsHTML(st) +
+        (isEv ? '<div class="field"><label for="r3-when">Когда и где</label>' +
           '<input class="input" id="r3-when" type="text" autocomplete="off" placeholder="' + esc(prompt.eventWhen || '28.02 · 10:45 · лобби основного отеля') + '" value="' + esc(st.when) + '">' +
-          '<div class="hint">Место организуете вы: приложение его не бронирует.</div><div class="err-msg" id="r3-werr" hidden></div></div>' +
+          '<div class="hint">Место организуете вы: приложение его не бронирует.</div><div class="err-msg" id="r3-werr" hidden></div></div>' + photosHTMLForm(st) +
           (ch
             ? '<div class="banner ok">' + icon('chat') + '<div class="grow"><div class="b-title">Чат встречи создан</div><div class="cap">' + esc(ch.title) + '. Он откроется для участников после публикации записи.</div>' +
               '<button class="feed-link" data-go="R6/' + esc(ch.id) + '">Открыть чат ' + icon('chevR') + '</button></div></div>'
             : '<button class="btn btn-secondary btn-block" id="r3-chat" data-go="R7/draft" disabled>' + icon('chat') + 'Создать чат встречи</button>')
-        : '';
+        : '');
+      const textLabel = isPitch ? 'Текст предложения' : isPhoto ? 'Подпись к фото' : isReq ? 'Текст запроса' : 'Текст записи';
       return '<div class="scr">' +
-        D.head({ back: 'R1', eyebrow: 'Лента', title: 'Новая запись', sub: 'Интро для участников фестиваля', paren: paren('запись проверит модератор') }) +
+        D.head({ back: 'R1', eyebrow: 'Лента', title: 'Новая запись', sub: 'Запись для участников фестиваля', paren: paren('запись проверит модератор') }) +
         '<div class="fd-body nofab">' +
         '<div class="sec-title fd-sec">Что публикуем</div>' +
-        '<div class="fd-opts" role="radiogroup" aria-label="Вид записи">' + opts + '</div>' +
-        '<div class="banner info fd-rule">' + icon('info') + '<div class="grow"><div class="b-title">Рекламные посты запрещены</div>' +
-        '<div class="cap">О бизнесе рассказывают через интро: кто вы, чем занимаетесь и кого ищете. Внешние ссылки и телефоны не принимаются.</div>' +
+        '<div class="fd-opts" role="radiogroup" aria-label="Тип записи">' + opts + '</div>' +
+        '<div class="banner info fd-rule">' + icon('info') + '<div class="grow"><div class="b-title">Правила записи</div>' +
+        '<div class="cap">Без телефонов, e-mail, внешних ссылок и имён пользователей; в питче — без цен и промокодов. Слова о здоровье и частной жизни отправляют запись на проверку. Лимит — 3 записи в сутки.</div>' +
         '<button class="feed-link" data-go="L10">Кодекс участника ' + icon('chevR') + '</button></div></div>' +
-        '<div class="field"><label for="r3-text">Текст интро</label>' +
-        '<textarea class="textarea fd-ta" id="r3-text" rows="6" placeholder="' + esc(prompt[st.kind] || '') + '">' + esc(st.text) + '</textarea>' +
+        extra +
+        '<div class="field"><label for="r3-text">' + esc(textLabel) + '</label>' +
+        '<textarea class="textarea fd-ta" id="r3-text" rows="6" placeholder="' + esc(prompt[st.kind] || prompt.insight || '') + '">' + esc(st.text) + '</textarea>' +
         '<div class="fd-fline"><button class="btn btn-ghost btn-sm fd-b" data-act="r3-example">Вставить пример</button>' +
-        '<span class="counter" id="r3-count"><span id="r3-n">0</span> / ' + lim().intro + '</span></div>' +
+        '<span class="counter" id="r3-count"><span id="r3-n">0</span> / ' + charLimit(st.kind) + '</span></div>' +
         '<div class="err-msg" id="r3-err" hidden></div></div>' +
-        eventBlock +
-        (st.kind === 'event' && !ch ? '<p class="cap fd-hint">Чат встречи необязателен: запись можно опубликовать без него, а чат создать позже в карточке записи.</p>' : '') +
+        (isEv && !ch ? '<p class="cap fd-hint">Чат встречи необязателен: запись можно опубликовать без него, а чат создать позже в карточке записи.</p>' : '') +
         '<button class="btn btn-primary btn-block" id="r3-pub" data-act="r3-publish" disabled>Опубликовать</button>' +
         '<p class="cap fd-note">' + icon('clock') + MOD_NOTE + '</p>' +
         '</div></div>';
@@ -679,18 +947,25 @@
       const ta = root.querySelector('#r3-text'), wh = root.querySelector('#r3-when');
       const err = root.querySelector('#r3-err'), werr = root.querySelector('#r3-werr');
       const pub = root.querySelector('#r3-pub'), chat = root.querySelector('#r3-chat');
+      const bind = (id, key) => { const el = root.querySelector(id); if (el) el.addEventListener('input', () => { st[key] = el.value; refresh(); }); };
+      bind('#r3-seek', 'seek'); bind('#r3-until', 'until'); bind('#r3-pwho', 'pitchWho');
+      bind('#r3-pseek', 'pitchSeek'); bind('#r3-pkind', 'pitchOfferKind');
       const refresh = () => {
         if (ta) st.text = ta.value;
         if (wh) st.when = wh.value;
         const e = r3Check(st), len = st.text.trim().length;
         const n = root.querySelector('#r3-n'); if (n) n.textContent = len;
-        const showT = len > 0 && !!e.text;
-        if (err) { err.hidden = !showT; err.textContent = showT ? e.text : ''; }
-        if (ta) ta.classList.toggle('err', showT && len >= lim().minIntro);
+        /* текстовые ошибки полей показываем под своим полем, ошибку проверки — в #r3-err */
+        const vErr = e.__v || '';
+        delete e.__v;
+        const first = Object.keys(e)[0];
+        const msg = vErr || (first ? e[first] : '');
+        if (err) { err.hidden = !msg; err.textContent = msg; }
+        if (ta) ta.classList.toggle('err', !!(e.text && len > 0) || !!vErr);
         const showW = !!(wh && st.when.trim().length > 0 && e.when);
         if (werr) { werr.hidden = !showW; werr.textContent = showW ? e.when : ''; }
         if (wh) wh.classList.toggle('err', showW);
-        const ok = !e.text && !e.when;
+        const ok = !Object.keys(e).length && !vErr;
         if (pub) pub.disabled = !ok;
         if (chat) chat.disabled = !ok;
       };
@@ -701,17 +976,38 @@
   });
   D.action('r3-kind', el => {
     const st = D.st('R3');
-    if (st.chatId && el.dataset.arg !== 'event') { D.toast('Чат встречи уже создан: запись остаётся с #ивент'); return; }
+    if (st.chatId && el.dataset.arg !== 'event') { D.toast('Чат встречи уже создан: запись остаётся событием'); return; }
     st.kind = el.dataset.arg; D.rerender();
   });
+  D.action('r3-tag', el => {
+    const st = D.st('R3');
+    const id = el.dataset.arg, on = st.tags || (st.tags = []);
+    const i = on.indexOf(id);
+    if (i >= 0) { on.splice(i, 1); }
+    else if (on.length < tagsMax()) { on.push(id); }
+    else { D.toast('Не больше ' + tagsMax() + ' тегов'); return; }
+    D.rerender();
+  });
+  D.action('r3-photo', el => {
+    const st = D.st('R3');
+    const ph = FEED_PHOTOS().find(x => x.id === el.dataset.arg); if (!ph) return;
+    const on = st.photos || (st.photos = []);
+    const i = on.findIndex(x => x.id === ph.id);
+    if (i >= 0) { on.splice(i, 1); }
+    else if (on.length < photosMax()) { on.push({ id: ph.id, src: ph.src, name: ph.name }); }
+    else { D.toast('Не больше ' + photosMax() + ' фото'); return; }
+    D.rerender();
+  });
+  D.action('r3-photo-clear', () => { const st = D.st('R3'); st.photos = []; D.rerender(); });
   D.action('r3-example', () => {
-    const st = D.st('R3'); st.text = (F.FEED_PROMPTS || {})[st.kind] || '';
+    const st = D.st('R3'); st.text = (F.FEED_PROMPTS || {})[st.kind] || (F.FEED_PROMPTS || {}).insight || '';
     if (st.kind === 'event') st.when = st.when || (F.FEED_PROMPTS || {}).eventWhen || '';
     D.rerender();
   });
   D.action('r3-publish', () => {
     const st = D.st('R3');
-    if (Object.keys(r3Check(st)).length) { D.toast('Проверьте текст записи'); return; }
+    const e = r3Check(st);
+    if (Object.keys(e).length) { D.toast(e.__v || e[Object.keys(e)[0]] || 'Проверьте текст записи'); return; }
     D.openSheet('<div class="sheet-title">Опубликовать запись?</div>' + previewHTML(st) +
       '<p class="cap" style="margin-top:12px">' + esc(MOD_NOTE) + '</p>' +
       '<button class="btn btn-primary btn-block" data-act="r3-confirm">Опубликовать</button>' +
@@ -719,35 +1015,37 @@
   });
   D.action('r3-confirm', () => {
     const st = D.st('R3');
-    if (Object.keys(r3Check(st)).length) { D.closeSheet(); return; }
-    const id = nextPostId();
-    const p = {
-      id, kind: st.kind, author: { type: 'person', ref: 'me' },
-      tags: st.kind === 'ask' ? ['#запрос'] : st.kind === 'event' ? ['#ивент'] : [],
-      text: st.text.trim(), time: F.feedNow ? F.feedNow() : F.NOW.time, ago: 0, mine: true, review: true, link: 'F12/co00'
-    };
-    if (st.kind === 'event') {
-      p.whenWhere = st.when.trim(); p.going = [];
-      if (st.chatId) {
-        p.chatId = st.chatId;
-        const ch = F.chat(st.chatId);
-        if (ch) { ch.postId = id; ch.draft = false; }     // запись опубликована: метка «ждёт публикации записи» снимается, чат ждёт проверки
-      }
+    const e = r3Check(st);
+    if (Object.keys(e).length) { D.closeSheet(); return; }
+    const draft = r3Draft(st);
+    if (st.kind === 'event' && st.chatId) {
+      const m = /(\d\d\.\d\d)\s*·\s*(\d\d:\d\d)\s*·\s*(.*)$/.exec((st.when || '').trim());
+      if (m && F.logic && F.logic.time) { draft.event = { start: F.logic.time.abs(m[1], m[2]), place: m[3] }; }
     }
-    F.FEED_POSTS.unshift(p);
-    st.text = ''; st.when = ''; st.chatId = null;
+    const r = F.feedCreatePost ? F.feedCreatePost(draft, { id: 'me', kind: 'participant' }) : { ok: false, code: 'no_state' };
+    if (!r.ok) {
+      D.closeSheet();
+      D.toast(vmsg(r.code, r.fields));
+      return;
+    }
+    const p = r.post;
+    if (st.kind === 'event' && st.chatId && p) {
+      p.chatId = st.chatId; p.whenWhere = (st.when || '').trim();
+      const ch = F.chat(st.chatId);
+      if (ch) { ch.postId = p.id; ch.draft = false; }     // запись отправлена: метка «ждёт публикации записи» снимается, чат ждёт проверки
+    }
+    st.text = ''; st.when = ''; st.chatId = null; st.tags = []; st.photos = [];
     D.closeSheet();
-    D.toast('Запись отправлена модератору на проверку');
+    D.toast(r.queue ? 'Запись отправлена на проверку: первую запись и записи с особыми темами проверяет модератор' : 'Запись опубликована в ленте');
     go('R1');
   });
 
   /* ======================= R4 Карточка записи ======================= */
-  const KIND_TITLE = { news: 'Новость фестиваля', insight: 'Инсайт', mentor: 'Ментор time', ad: 'Реклама экспонента',
-    intro: 'Интро', ask: 'Интро · #запрос', event: 'Интро · #ивент', digest: 'Дайджест дня' };
   function r4Title(p) {
-    if (p.kind === 'insight' && p.attach) return 'Материал';
-    if (p.kind === 'ad' && p.author && p.author.type === 'partner') return 'Партнёр';
-    return KIND_TITLE[p.kind] || 'Запись';
+    const v = viewOf(p);
+    if (p.type === 'insight' && p.attach) return 'Материал';
+    if (p.type === 'company' && p.packageId === 'partner') return 'Партнёр';
+    return v.label;
   }
   function goingListHTML(p) {
     const ids = goingIds(p);
@@ -766,6 +1064,34 @@
     return h;
   }
 
+  /* жизненный цикл своего запроса (B2): open → responded → helped|closed; отклики и кнопки видит только автор */
+  function reqAdminHTML(p) {
+    if (!isMine(p) || p.type !== 'request' || p.state !== 'published') return '';
+    const L = feedLogic(), st = feedSt();
+    const rs = { open: 'Запрос открыт: ищет помощи', responded: 'На запрос откликнулись', helped: 'Помогло: запрос закрыт', closed: 'Запрос закрыт' }[p.reqState] || 'Запрос';
+    let who = '';
+    if (L && st && p.reqState !== 'closed') {
+      try {
+        const r = L.responses(st, p.id, 'me');
+        if (r.ok && !r.hidden && r.responses.length) {
+          who = '<div class="fd-reqwho">' + r.responses.map(x => {
+            const pe = F.person(x.by) || {};
+            return '<button class="fd-plink" data-go="F2/' + esc(x.by) + '">' + avatar(pe.name || x.by, 'sm') +
+              '<span class="fd-who"><span class="fd-name">' + esc(pe.name || x.by) + '</span></span></button>';
+          }).join('') + '</div>';
+        }
+      } catch (e) { /* отклики — лучшее усилие */ }
+    }
+    const acts = (p.reqState === 'open' || p.reqState === 'responded')
+      ? '<div class="fd-acts"><button class="btn btn-primary btn-sm fd-b" data-act="r4-helped" data-arg="' + esc(p.id) + '">' + icon('check') + 'Помогло</button>' +
+        '<button class="btn btn-secondary btn-sm fd-b" data-act="r4-close" data-arg="' + esc(p.id) + '">Закрыть запрос</button></div>'
+      : '';
+    return '<section class="fd-my"><div class="sec-title fd-sec">Ваш запрос</div><div class="card fd-box">' +
+      '<div class="fd-reqstate">' + icon('help') + '<span class="fd-reqtxt"><b>' + esc(rs) + '</b>' +
+      (p.until ? '<span class="cap"> · до ' + esc(p.until) + '</span>' : '') + '</span></div>' + who + acts +
+      '<div class="cap" style="margin-top:8px">Отклики видны только вам; после отметки «Помогло» или закрытия список скрывается.</div></div></section>';
+  }
+
   D.register('R4', {
     tab: 'R1',
     meta: {
@@ -775,7 +1101,8 @@
       ac: ['AC-FEED-09', 'AC-FEED-12'],
       what: [
         'Полный текст записи, автор (ссылка на профиль, карточку решения или карточку партнёра), метки и вложение.',
-        'Действия по виду записи те же, что в ленте; для #ивент список «Иду» со счётчиком и ссылка на чат встречи.',
+        'Действия по виду записи те же, что в ленте; для события список «Иду» со счётчиком и ссылка на чат встречи.',
+        'Свой запрос: состояние «ищет помощи / есть отклики / помогло / закрыт», список откликнувшихся (виден только автору) и кнопки «Помогло» и «Закрыть запрос».',
         'Кнопки «Пожаловаться» (лист с причинами и подтверждением) и «Скрыть автора» (для интро).',
         'Состояния: запись не найдена, запись скрыта жалобой, своя запись на проверке модератора.'
       ],
@@ -790,7 +1117,9 @@
     html(ctx) {
       const p = ctx.param ? F.post(ctx.param) : null;
       const wrap = inner => '<div class="scr">' + inner + '</div>';
-      if (!p || p.removed || ((p.review || p.returned) && !p.mine)) {
+      const gone = p => !p || p.state === 'expired' || ((p.removed || p.state === 'removed') && !isMine(p)) ||
+        ((p.state === 'pending' || p.state === 'rejected' || p.state === 'hidden' || p.returned) && !isMine(p));
+      if (gone(p)) {
         return wrap(D.head({ backHist: true, eyebrow: 'Запись ленты', title: 'Запись не найдена', paren: paren('возможно, срок жизни записи вышел') }) +
           '<div class="fd-body nofab">' + emptyBox('Нет такой записи', 'Она могла быть удалена модератором или скрыта настройкой.',
             '<button class="btn btn-secondary btn-sm fd-b" data-go="R1">В ленту</button>') + '</div>');
@@ -802,36 +1131,45 @@
       }
       const a = authorOf(p), v = viewOf(p);
       const co = p.link && p.link.indexOf('F12/') === 0 ? F.company(p.link.slice(4)) : null;
-      const ch = p.kind === 'event' ? chatOfPost(p) : null;
+      const ch = p.type === 'event' ? chatOfPost(p) : null;
       const canHide = a.pid && a.pid !== 'me';
-      const locked = !!(p.locked || p.kind === 'news');
-      const state = p.review
+      const locked = isUnhideable(p);
+      const retWhy = p.returned || p.state === 'rejected';
+      const warnBox = (title, text) => '<div class="banner warn fd-notice">' + icon('alert') + '<div class="grow"><div class="b-title">' + title + '</div><div class="cap">' + text + '</div></div></div>';
+      const state = (p.state === 'pending' || p.review)
         ? '<div class="banner info fd-notice">' + icon('clock') + '<div class="grow"><div class="b-title">Запись на проверке</div><div class="cap">Её видите вы. У участников она появится после проверки модератора.</div></div></div>'
-        : p.returned
-          ? '<div class="banner warn fd-notice">' + icon('alert') + '<div class="grow"><div class="b-title">Модератор вернул запись</div><div class="cap">Причина: ' + esc(p.returned) + '. Напишите запись заново.</div></div></div>'
-          : '';
-      const card = '<article class="card fd-card fd-full fd-t-' + v.tone + (v.ad ? ' fd-ad' : '') + '" data-post="' + esc(p.id) + '">' + kindRow(p, { noTime: true }) + authorRow(p) + tagsRow(p) +
+        : retWhy ? warnBox('Модератор вернул запись', 'Причина: ' + esc(modReason(p)) + '. Напишите запись заново.')
+          : p.state === 'hidden' ? warnBox('Модератор скрыл запись', 'Причина: ' + esc(modReason(p)) + '. В ленте её нет.')
+            : (p.state === 'removed' || p.removed) ? warnBox('Запись снята с публикации', 'Причина: ' + esc(modReason(p)) + '.')
+              : '';
+      const card = '<article class="card fd-card fd-full fd-t-' + v.tone + '" data-post="' + esc(p.id) + '">' + kindRow(p, { noTime: true }) + authorRow(p) + tagsRow(p) +
+        (p.title ? '<div class="fd-title">' + esc(p.title) + '</div>' : '') +
         '<p class="fd-text full">' + esc(p.text) + '</p>' +
         extraHTML(p, true) +
         (co ? '<button class="fd-ref" data-go="F12/' + esc(co.id) + '">' + icon('building') + '<span class="fd-ref-t"><b>' + esc(co.name) + '</b><span class="cap">Компания автора</span></span>' + icon('chevR') + '</button>' : '') +
         (ch ? '<div class="cap fd-chatline">' + icon('chat') + '<span>Чат встречи: ' + esc(ch.title) + ', участников ' + memberIdsOf(ch).length + ' из ' + esc(ch.limit) + '</span></div>' : '') +
         mineNote(p) + actsHTML(p) + '</article>';
-      const at = /^вчера, /.test(p.time || '') ? 'вчера в ' + esc(String(p.time).replace(/^вчера, /, '')) : 'в ' + esc(p.time || '');
-      const sub = p.mine ? (p.review ? 'Отправлена на проверку ' : p.returned ? 'Отправлена ' : 'Опубликована ') + at : 'Опубликовано ' + at;
-      const tools = p.mine ? '' : S.sent[p.id]
+      const tt = String(p.time || '');
+      const at = /^вчера, /.test(tt) ? 'вчера в ' + esc(tt.replace(/^вчера, /, '')) : 'в ' + esc(tt);
+      const sub = isMine(p)
+        ? (p.state === 'pending' ? 'Отправлена на проверку ' : p.returned || p.state === 'rejected' ? 'Возвращена ' : p.state === 'hidden' ? 'Скрыта ' : p.state === 'removed' ? 'Снята ' : 'Опубликована ') + at
+        : 'Опубликовано ' + at;
+      const tools = isMine(p) ? '' : S.sent[p.id]
         ? '<div class="banner info fd-notice">' + icon('check') + '<div class="grow"><div class="b-title">Жалоба отправлена</div><div class="cap">Причина: ' + esc(String(S.sent[p.id]).toLowerCase()) + '. Модератор рассмотрит её; запись остаётся в ленте.</div></div></div>'
         : '<div class="fd-tools">' +
           '<button class="btn btn-ghost btn-sm fd-b" data-act="r4-report" data-arg="' + esc(p.id) + '">' + icon('alert') + 'Пожаловаться</button>' +
           (canHide ? '<button class="btn btn-secondary btn-sm fd-b" data-act="r4-hide" data-arg="' + esc(a.pid) + '">' + icon('minusCircle') + 'Скрыть автора</button>' : '') + '</div>';
-      return wrap(D.head({ backHist: true, eyebrow: 'Запись ленты', title: r4Title(p), sub, paren: locked ? paren('скрыть нельзя') : '' }) +
-        '<div class="fd-body nofab">' + state + card +
-        (p.kind === 'event' ? goingListHTML(p) : '') + tools +
+      /* открытие записи — событие feed_post_viewed */
+      if (F.track && S.feedOpen !== p.id) { S.feedOpen = p.id; F.track('feed_post_viewed', { post_id: p.id, type: p.type, position: 0 }); }
+      return wrap(D.head({ backHist: true, eyebrow: 'Запись ленты', title: r4Title(p), sub, paren: locked ? paren('важное показывается всегда') : '' }) +
+        '<div class="fd-body nofab">' + state + card + reqAdminHTML(p) +
+        (p.type === 'event' ? goingListHTML(p) : '') + tools +
         '</div>');
     }
   });
   D.action('r4-report', el => {
     const p = F.post(el.dataset.arg); if (!p) return;
-    openReport({ kind: 'post', id: p.id, locked: !!(p.locked || p.kind === 'news'), preview: p.text.length > 110 ? p.text.slice(0, 107) + '…' : p.text });
+    openReport({ kind: 'post', id: p.id, locked: isUnhideable(p), preview: p.text.length > 110 ? p.text.slice(0, 107) + '…' : p.text });
   });
   D.action('r4-hide', el => {
     const pid = el.dataset.arg; if (!pid) return;
@@ -839,6 +1177,22 @@
     D.toast('Автор скрыт. Вернуть его можно в настройке ленты');
     go('R1');
   });
+  /* «Помогло» / «Закрыть запрос» — feed.markHelped/close; событие request_state_changed уходит через r.ae */
+  const reqDone = (el, fn, okText) => {
+    const L = feedLogic(), st = feedSt(), p = F.post(el.dataset.arg);
+    if (!p || !L || !st || !fn) { D.toast('Запись не найдена'); return; }
+    const r = fn.call(L, st, p.id, 'me');
+    if (r && r.ok) {
+      if (r.ae && F.track) { try { F.track(r.ae.name, r.ae.props); } catch (e) { /* событие не критично */ } }
+      if (fn === L.markHelped && F.POINTS) { try { F.POINTS.helped(p.id); } catch (e) { /* пилот баллов не должен ломать отметку */ } }
+      D.toast(okText); D.rerender();
+    } else {
+      D.toast('Не получилось: запрос уже закрыт или истёк');
+    }
+  };
+  D.action('r4-helped', el => reqDone(el, feedLogic() && feedLogic().markHelped, 'Отметка «Помогло» поставлена: запрос закрыт'));
+  D.action('r4-close', el => reqDone(el, feedLogic() && feedLogic().close, 'Запрос закрыт'));
+
   /* ======================= чаты: общие помощники ======================= */
   const chatsOf = kind => (F.CHATS || []).filter(c => c.kind === kind);
   function memberIdsOf(c, arch) {
@@ -913,8 +1267,8 @@
       }).join('');
       const list = mine.length
         ? '<div class="card fd-box fd-clist">' + rows + '</div>'
-        : emptyBox('Чатов встреч пока нет', 'Откликнитесь на запись #ивент в ленте: кнопка «Чат встречи» откроет чат.',
-          '<button class="btn btn-secondary btn-sm fd-b" data-go="R1/event">Записи #ивент</button>', 'chat');
+        : emptyBox('Чатов встреч пока нет', 'Откликнитесь на запись-событие в ленте: кнопка «Чат встречи» откроет чат.',
+          '<button class="btn btn-secondary btn-sm fd-b" data-go="R1/media">События и фото</button>', 'chat');
       return '<div class="scr">' +
         D.head({ eyebrow: 'Лента и чаты', title: 'Мой чат', sub: 'Чат по билету и чаты встреч', paren: paren(CHAT_TERM.toLowerCase().replace(/\.$/, '')) }) +
         seg('R5') +
@@ -1181,7 +1535,7 @@
     tab: 'R1',
     meta: {
       title: 'R7 · Создать чат встречи',
-      role: 'Автор записи #ивент: создание чата встречи',
+      role: 'Автор записи-события: создание чата встречи',
       fr: ['FR-CHAT-01', 'FR-CHAT-04', 'FR-CHAT-06', 'FR-FEED-05'],
       ac: ['AC-CHAT-01', 'AC-FEED-05'],
       what: [
@@ -1191,27 +1545,27 @@
         'Состояния: не заполнены поля (подсказки, кнопка неактивна), ссылки и телефоны в названии и правилах отклоняются; у записи уже есть чат или запись чужая (создать чат нельзя).'
       ],
       rules: [
-        'Чат привязан к записи #ивент и становится доступным участникам после её публикации (проверяет модератор).',
+        'Чат привязан к записи-событию и становится доступным участникам после её публикации (проверяет модератор).',
         'Место организует автор, приложение его не бронирует (D-34). Чат живёт до конца фестиваля, модерирует группа админов (D-33).',
-        'Создание чата без записи ленты допущено только в данных F0b (ch03); из интерфейса чат создаётся из записи #ивент.'
+        'Создание чата без записи ленты допущено только в данных F0b (ch03); из интерфейса чат создаётся из записи-события.'
       ],
       depends: ['D-33', 'D-34', 'D-54']
     },
     html(ctx) {
       const st = ctx.state, key = ctx.param || 'new';
       const own = key !== 'draft' && F.post(key) ? F.post(key) : null;
-      if (own && (!own.mine || chatOfPost(own))) {
+      if (own && (!isMine(own) || chatOfPost(own))) {
         const ex = chatOfPost(own);
-        return '<div class="scr">' + D.head({ back: 'R4/' + own.id, eyebrow: 'Чат встречи', title: ex ? 'Чат уже создан' : 'Чат создаёт автор', paren: paren('один чат на запись #ивент') }) +
+        return '<div class="scr">' + D.head({ back: 'R4/' + own.id, eyebrow: 'Чат встречи', title: ex ? 'Чат уже создан' : 'Чат создаёт автор', paren: paren('один чат на запись-событие') }) +
           '<div class="fd-body nofab">' + emptyBox(ex ? 'У записи уже есть чат' : 'Создать чат может автор записи',
-            ex ? 'К одной записи #ивент привязан один чат встречи.' : 'Участники входят в чат по кнопке «Чат встречи» на записи.',
+            ex ? 'К одной записи-событию привязан один чат встречи.' : 'Участники входят в чат по кнопке «Чат встречи» на записи.',
             ex ? '<button class="btn btn-secondary btn-sm fd-b" data-go="R6/' + esc(ex.id) + '">Открыть чат</button>' : '<button class="btn btn-secondary btn-sm fd-b" data-go="R4/' + esc(own.id) + '">К записи</button>', 'chat') + '</div></div>';
       }
       /* черновик записи уже имеет чат: второй чат на ту же запись не создаётся (возврат по истории браузера) */
       const dch = key === 'draft' && D.st('R3').chatId ? F.chat(D.st('R3').chatId) : null;
       if (dch) {
-        return '<div class="scr">' + D.head({ back: 'R3', eyebrow: 'Чат встречи', title: 'Чат уже создан', paren: paren('один чат на запись #ивент') }) +
-          '<div class="fd-body nofab">' + emptyBox('У записи уже есть чат', 'К одной записи #ивент привязан один чат встречи: «' + dch.title + '».',
+        return '<div class="scr">' + D.head({ back: 'R3', eyebrow: 'Чат встречи', title: 'Чат уже создан', paren: paren('один чат на запись-событие') }) +
+          '<div class="fd-body nofab">' + emptyBox('У записи уже есть чат', 'К одной записи-событию привязан один чат встречи: «' + dch.title + '».',
             '<button class="btn btn-secondary btn-sm fd-b" data-go="R6/' + esc(dch.id) + '">Открыть чат</button>', 'chat') + '</div></div>';
       }
       if (st.key !== key) {
@@ -1226,7 +1580,7 @@
         '<div class="field"><label for="' + id + '">' + label + '</label><input class="input" id="' + id + '" type="text" autocomplete="off" placeholder="' + esc(ph) + '" value="' + esc(val) + '">' +
         (hint ? '<div class="hint">' + hint + '</div>' : '') + '<div class="err-msg" id="' + id + '-e" hidden></div></div>';
       return '<div class="scr">' +
-        D.head({ back, eyebrow: 'Чат встречи', title: 'Создать чат', sub: 'Для участников вашей записи #ивент', paren: paren('чат живёт до конца фестиваля') }) +
+        D.head({ back, eyebrow: 'Чат встречи', title: 'Создать чат', sub: 'Для участников вашей записи-события', paren: paren('чат живёт до конца фестиваля') }) +
         '<div class="fd-body nofab">' +
         fld('r7-title', 'Название чата', st.title, 'Франшиза и поставщики: разговор за столом') +
         fld('r7-when', 'Время', st.when, '28.02 · 10:45') +
@@ -1272,7 +1626,7 @@
       '<div class="r-sub">' + esc(st.when.trim()) + ' · ' + esc(st.place.trim()) + '</div>' +
       '<div class="r-sub">Участников до ' + st.limit + ', вы автор чата</div>' +
       '<p class="fd-rules-t">' + esc(st.rules.trim()) + '</p></div>' +
-      '<p class="cap" style="margin-top:12px">Участники смогут войти после публикации записи #ивент; запись проверит модератор.</p>' +
+      '<p class="cap" style="margin-top:12px">Участники смогут войти после публикации записи-события; запись проверит модератор.</p>' +
       '<button class="btn btn-primary btn-block" data-act="r7-confirm">Создать чат</button>' +
       '<button class="btn btn-ghost btn-block" data-act="sheet-close">Продолжить редактирование</button>');
   });
@@ -1286,7 +1640,7 @@
       members: 1, memberIds: ['me'], limit: st.limit, postId: post ? post.id : null, owner: 'me', rules: st.rules.trim(),
       messages: [{ from: 'mod', text: 'Чат встречи создан. ' + st.rules.trim(), time: F.NOW.time }],
       archived: false, mine: true, pending: key === 'draft' || !!post,
-      draft: key === 'draft',            // true: запись #ивент ещё не опубликована (метка «ждёт публикации записи»); после публикации чат уходит на проверку модератору
+      draft: key === 'draft',            // true: запись-событие ещё не опубликована (метка «ждёт публикации записи»); после публикации чат уходит на проверку модератору
       created: nowTime()
     };
     F.CHATS.push(chat);

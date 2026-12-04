@@ -6,7 +6,7 @@
    /api/* и /admin не кэшируются. Предкэш — пофайлово: отсутствующие
    (например, final_* в публичной сборке) не роняют установку. */
 'use strict';
-const CACHE_VERSION = 'atl-pub-202612032252';
+const CACHE_VERSION = 'atl-pub-202612041221';
 const SHELL = [
   './index.html',
   './manifest.webmanifest',
@@ -20,12 +20,14 @@ const SHELL = [
   './css/market.css',
   './css/onboarding.css',
   './css/path.css',
+  './css/pilots.css',
   './css/people.css',
   './css/program.css',
   './css/shell.css',
   './css/tokens.css',
   './js/assist.js',
   './js/circle_ui.js',
+  './js/pilots.js',
   './js/core.js',
   './js/logic/access.js',
   './js/logic/adapters.js',
@@ -63,6 +65,7 @@ const SHELL = [
   './js/screens/N.js',
   './js/screens/O.js',
   './js/screens/P.js',
+  './js/screens/Q.js',
   './js/screens/R.js',
   './js/screens/Z.js',
   './js/ui4.js',
@@ -75,6 +78,8 @@ const SHELL = [
   './data/fx_panel.js',
   './data/fx_path.js',
   './data/fx_people.js',
+  './data/fx_opendata.js',
+  './data/fx_meet4.js',
   './data/fx_profile.js',
   './data/fx_program.js',
   './data/fx_shared.js',
@@ -115,6 +120,14 @@ const SHELL = [
   './assets/svg/map-zavidovo.svg',
   './assets/svg/pattern-city-bg.svg',
   './assets/svg/topo-lines.svg',
+  './assets/feed/f01.webp',
+  './assets/feed/f02.webp',
+  './assets/feed/f03.webp',
+  './assets/feed/f04.webp',
+  './assets/feed/f05.webp',
+  './assets/feed/f06.webp',
+  './assets/feed/f07.webp',
+  './assets/feed/f08.webp',
 ];
 
 self.addEventListener('install', (e) => {

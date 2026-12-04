@@ -168,9 +168,25 @@
   }
   function studyStatus(ex) { var s = h3(); return s && s.status ? s.status[ex] || null : null; }
 
-  /* встречи: статус итогов done | planned | nores | cancelled; raw — статус G1 (pending, confirmed, held, cancelled) */
+  /* встречи: статус итогов done | planned | nores | cancelled; raw — статус G1 (pending, confirmed, held, cancelled).
+     Person-встречи и открытые заявки живут в FIX.S4.meet (meet.js/intro): добавляются в старом виде поверх store.meets. */
   function resultMeetings(mode) {
-    var list = PPL.store.meets.slice().sort(function (a, b) { return (a.day.split('.').reverse().join('') + a.start).localeCompare(b.day.split('.').reverse().join('') + b.start); });
+    var list = PPL.store.meets.slice(), m4 = FIX.MEET4;
+    if (m4 && FIX.S4 && FIX.S4.meet) {
+      m4.meetings().forEach(function (x) {
+        var m = x.m;
+        list.push({ id: m.id, kind: 'meet', who: { type: 'person', id: x.other }, day: x.when.day, start: x.when.time.split('–')[0],
+          dur: Math.max(15, Math.round((m.end - m.start) / 60)), status: m.state === 'scheduled' ? 'confirmed' : m.state === 'held' ? 'held' : 'cancelled',
+          place: x.place, space: '', table: m.tableNo != null ? m.tableNo : null, source: '', greeting: '', raw: m,
+          outcome: m.outcomes && m.outcomes.me ? (m.outcomes.me.verdict === 'useful' ? 'полезно' : 'не в этот раз') : null });
+      });
+      m4.requestsIn().concat(m4.requestsOut()).forEach(function (x) {
+        if (!x.open) { return; }
+        list.push({ id: x.id, kind: 'meet', who: { type: 'person', id: x.other }, day: x.when.day, start: x.when.time.split('–')[0],
+          dur: 30, status: 'pending', place: '', space: '', table: null, source: '', greeting: x.r.reason || '', raw: x.r });
+      });
+    }
+    list.sort(function (a, b) { return (a.day.split('.').reverse().join('') + a.start).localeCompare(b.day.split('.').reverse().join('') + b.start); });
     return list.map(function (m) {
       var w = m.who || {}, st = m.status;
       var kind = w.type === 'speaker' ? 'speaker' : w.type === 'exhibitor' ? 'exhibitor' : 'person';

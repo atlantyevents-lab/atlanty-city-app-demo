@@ -105,8 +105,10 @@
     return pathBtn(p.hb ? 'buyer' : 'person', p.id, o);
   }
 
-  /* встреча с человеком (ожидает или подтверждена) */
+  /* встреча с человеком (ожидает или подтверждена): compat-вид из FIX.S4.meet (заявки и встречи)
+     через P.liveWith — { id ('rq-'|'mt-'), day, start, dur, place, status: pending|confirmed|held, who } */
   function meetOf(pid) {
+    if (P.liveWith) { const x = P.liveWith(pid); if (x) { return x; } }
     for (let i = 0; i < S.meets.length; i++) {
       const m = S.meets[i];
       if (m.who && m.who.type === 'person' && m.who.id === pid && (m.status === 'pending' || m.status === 'confirmed')) { return m; }
@@ -301,6 +303,7 @@
         (!myConsent('profile') ? '<div class="banner warn">' + icon('alert') + '<div class="cap"><b>Ваш профиль скрыт из каталога.</b> Участники вас не найдут. <button class="ppl-inline" data-go="L6">Включить в «Приватности»</button></div></div>' : '') +
         '<div class="ppl-field"><div class="as-row">' + smartBar('') + (D.assistBtn ? D.assistBtn() : '') + '</div>' + askExamples() + '</div>' +
         '<div class="ppl-sec">Предметный кофе<button class="more" data-go="F6">Все</button></div>' + f1CoffeeBlock() +
+        freeNowBlock() + (F.GATHER ? F.GATHER.button('') : '') +
         '<div class="ppl-sec">Все участники</div>' +
         '<div class="ppl-search">' + icon('search') + '<input class="input" type="search" id="f1-q" placeholder="Поиск по списку: имя, компания, продукт" value="' + esc(st.q) + '" aria-label="Поиск по списку участников: имя, компания, продукт, услуга, хобби"></div>' +
         '<div class="chip-rail ppl-flt">' + chip('tariff', 'Тариф') + chip('industry', 'Сфера') + chip('goal', 'Цель') + '</div>' +
@@ -324,6 +327,57 @@
     const w = document.getElementById('f1-wrap');
     if (w) { w.innerHTML = f1ListHTML(D.st('F1')); }
   }
+  /* ================= «Свободен сейчас» / «Свободны рядом» =================
+     Статус «свободен сейчас» (30/60 мин + зона) и список свободных рядом — FIX.logic.meet freeNow. */
+  function freeNowBlock() {
+    const m4 = F.MEET4; if (!m4) { return ''; }
+    const st = D.st('F1');
+    const mine = m4.freeNowMine();
+    const zone = mine ? mine.zone : (st.fnZone || 'magnolia');
+    const min = st.fnMin || 30;
+    const nearIds = m4.freeNowNear(zone) || [];
+    const near = m4.freeNowList(nearIds) || [];
+    const zoneChips = m4.ZONES.map(z => '<button class="chip' + (z.id === zone ? ' on' : '') + '" data-act="f1-fn-zone" data-arg="' + z.id + '">' + esc(z.name) + '</button>').join('');
+    const durChips = [30, 60].map(mn => '<button class="chip' + (min === mn ? ' on' : '') + '" data-act="f1-fn-min" data-arg="' + mn + '">' + mn + ' мин</button>').join('');
+    const myLeft = mine ? Math.max(0, Math.round((mine.until - F.logic.time.now()) / 60)) : 0;
+    return '<div class="ppl-sec">Свободен сейчас<button class="more" data-act="f1-fn-off"' + (mine ? '' : ' style="display:none"') + '>Выключить</button></div>' +
+      '<div class="ppl-box pad">' +
+      (mine
+        ? '<div class="banner ok">' + icon('check') + '<div class="grow"><div class="b-title">Вы свободны ещё ' + myLeft + ' мин</div><div class="cap">в зоне «' + esc(m4.zoneName(mine.zone)) + '» — вас видят в «Свободны рядом»</div></div></div>'
+        : '<div class="ppl-note">Отметьтесь свободным на 30 или 60 минут — вас увидят в списке «Свободны рядом» в этой зоне.</div>') +
+      '<div class="chip-rail" style="margin-top:8px">' + durChips + '</div>' +
+      '<div class="chip-rail" style="margin-top:8px">' + zoneChips + '</div>' +
+      (!mine ? '<button class="btn btn-secondary btn-block" style="margin-top:10px" data-act="f1-fn-set">Отметить «Свободен сейчас»</button>' : '') +
+      (near.length ? '<div class="ppl-sec" style="margin-top:12px">Свободны рядом · ' + near.length + '</div>' : '') +
+      near.slice(0, 4).map(x => {
+        const p = person(x.id);
+        return '<div class="ppl-res"><div class="ppl-main-row"><button class="ppl-main" data-go="F2/' + x.id + '">' + avatar(p ? p.name : x.whoName, 'sm') +
+          '<span class="ppl-t"><span class="ppl-name">' + esc(x.whoName) + '</span><span class="ppl-role">' + esc(x.zoneName) + ' · ещё ' + x.leftMin + ' мин</span></span><span class="ppl-chev">' + icon('chevR') + '</span></button></div>' +
+          '<div class="ppl-acts" style="padding-left:0"><button class="btn ppl-quiet btn-sm" data-act="f1-coffee" data-arg="' + x.id + '">Предложить кофе</button></div></div>';
+      }).join('') +
+      (near.length && F.GATHER ? F.GATHER.button('free', 'Собрать стол из свободных рядом') : '') +
+      '</div>';
+  }
+  D.action('f1-fn-min', el => { const st = D.st('F1'); st.fnMin = parseInt(el.dataset.arg, 10); D.rerender(); });
+  D.action('f1-fn-zone', el => { const st = D.st('F1'); st.fnZone = el.dataset.arg; D.rerender(); });
+  D.action('f1-fn-set', () => {
+    const st = D.st('F1'), m4 = F.MEET4;
+    const r = m4.freeNowSet(st.fnMin || 30, st.fnZone || 'magnolia');
+    if (r && r.ok) { D.toast('Отмечено: свободны ' + (st.fnMin || 30) + ' мин'); D.rerender(); }
+    else { D.toast('Не удалось отметить статус'); }
+  });
+  D.action('f1-fn-off', () => {
+    const r = F.MEET4.freeNowClear();
+    if (r && r.ok !== false) { D.toast('Статус «Свободен сейчас» снят'); D.rerender(); }
+  });
+  D.action('f1-coffee', el => {
+    const pid = el.dataset.arg, p = person(pid);
+    if (!p) { return; }
+    if (meetOf(pid)) { D.toast('С этим человеком уже есть встреча или заявка'); return; }
+    const r = F.MEET4.coffee(pid, { zone: F.MEET4.freeNowMine() ? F.MEET4.freeNowMine().zone : undefined });
+    if (r && r.ok) { D.toast('Приглашение на кофе отправлено: ' + p.name); }
+    else { D.toast('Не удалось отправить приглашение на кофе'); }
+  });
   D.action('f1-more', () => { const st = D.st('F1'); st.limit = (st.limit || 8) + 8; f1Refresh(); });
   D.action('f1-reset', () => { const st = D.st('F1'); st.q = ''; st.tariff = ''; st.industry = ''; st.goal = ''; st.limit = 8; D.rerender(); });
   D.action('coffee-hide', () => { S.hideCoffee = true; D.rerender(); D.toast('Блок скрыт, подбор продолжает работать'); });
@@ -502,10 +556,10 @@
     return h;
   }
   const FSTATE = {
-    pending: ['info', 'clock', 'Заявка на знакомство отправлена', 'Ждём ответа. Заявка живёт 12 часов.'],
-    accepted: ['ok', 'check', 'Заявка принята', 'Можно договориться о встрече: нажмите «Хочу встретиться».'],
-    declined: ['warn', 'alert', 'Заявка отклонена', 'Новую заявку этому человеку отправить нельзя.'],
-    expired: ['info', 'clock', 'Заявка не получила ответа', 'Срок заявки истёк. Можно предложить встречу.']
+    pending: ['info', 'clock', 'Заявка отправлена', 'Ждём ответа — срок указан в заявке, решение придёт уведомлением.'],
+    accepted: ['ok', 'check', 'Получен ответ', 'Ответ на знакомство получен — о встрече можно договориться: «Хочу встретиться» в разделе «Заявки».'],
+    declined: ['warn', 'alert', 'Заявка отклонена', 'Отказ виден без деталей; повторная заявка возможна после паузы.'],
+    expired: ['info', 'clock', 'Заявка не получила ответа', 'Срок ответа истёк — можно предложить встречу.']
   };
 
   D.register('F2', {
@@ -535,7 +589,7 @@
       const p = person(id), e = P.ext(id), c = P.company(id), pr = P.products(id);
       const isSaved = !!S.saved[id];
       const sg = P.suggest(id), fw = P.suggestions(id, 4), mt = meetOf(id), rs = P.reqStatus(id);
-      const fs = rs ? FSTATE[rs] : null;
+      const fs = (rs && !mt) ? FSTATE[rs] : null;   /* принятая заявка на встречу уже показана баннером mt */
       const goal = P.goalOf(id), src = inferSrc() || 'card';
       const todayNote = P.todayNote(id);
 
@@ -547,8 +601,8 @@
       } else if (sg) {
         const others = fw.filter(x => x.day !== sg.day || x.label !== sg.label).map(x => (x.day === sg.day ? '' : P.dayWord(x.day) + ' ') + x.label);
         whenHTML = '<div class="ppl-box pad"><div class="ppl-note">Система предлагает окно и стол</div>' +
-          '<div class="ppl-big">' + esc(sg.label) + ', стол ' + sg.table + '</div>' +
-          '<div class="ppl-note">' + esc(P.dayWord(sg.day).replace(/^./, ch => ch.toUpperCase())) + ', ' + esc(dateOf(sg.day)) + ' · Нетворкинг-зона B2B · 30\u00A0минут' + (others.length ? ' · другие окна: ' + esc(others.join(', ')) : '') + '</div>' +
+          '<div class="ppl-big">' + esc(sg.label) + (sg.table != null ? ', стол ' + sg.table : '') + '</div>' +
+          '<div class="ppl-note">' + esc(P.dayWord(sg.day).replace(/^./, ch => ch.toUpperCase())) + ', ' + esc(dateOf(sg.day)) + ' · ' + esc(sg.space || 'по месту') + ' · 30\u00A0минут' + (others.length ? ' · другие окна: ' + esc(others.join(', ')) : '') + '</div>' +
           (todayNote ? '<div class="ppl-note">' + esc(todayNote) + '</div>' : '') +
           '<div class="ppl-acts" style="padding-left:0">' + pathBtnPerson(p, { cls: 'ppl-quiet btn-sm' }) + '<button class="btn ppl-quiet btn-sm" data-go="G2/' + id + '">Другое окно или стол</button></div></div>';
       } else {
@@ -578,7 +632,9 @@
         (c ? '<button class="ppl-rowlink" data-go="F12/' + c.id + '"><span class="ppl-sq">' + icon('building') + '</span><span class="grow"><span class="r-title">' + esc(c.name) + '</span><span class="r-sub">' + esc(indOf(c)) + '</span></span>' + icon('chevR') + '</button>' : '') +
         pr.map(x => '<button class="ppl-rowlink" data-go="H10/' + x.id + '"><span class="ppl-sq">' + icon('briefcase') + '</span><span class="grow"><span class="r-title">' + esc(x.name) + '</span><span class="r-sub">' + esc(x.kind) + ' · ' + esc(x.short) + '</span></span>' + icon('chevR') + '</button>').join('') +
         '</div>' +
-        '<div class="ppl-acts" style="padding-left:0"><button class="btn btn-ghost btn-sm" data-go="M1">Заметка о человеке</button></div>' +
+        '<div class="ppl-acts" style="padding-left:0"><button class="btn btn-ghost btn-sm" data-go="M1">Заметка о человеке</button>' +
+        f2FreeNowBtn() +
+        (coffeeSent(id) ? '<button class="btn ppl-quiet btn-sm" disabled>Кофе: уже есть встреча или заявка</button>' : '<button class="btn ppl-quiet btn-sm" data-act="cof-ask" data-arg="' + id + '">Предложить кофе</button>') + '</div>' +
         '</div>' +
         '<div class="ppl-dock">' +
         (mt ? '<button class="btn btn-primary" data-go="G4/' + mt.id + '">Встреча: ' + esc(MST[mt.status]) + '</button>'
@@ -593,6 +649,40 @@
     if (was) { delete S.saved[id]; } else { S.saved[id] = true; }
     D.rerender();
     D.toast(was ? 'Убрано из сохранённых' : 'Сохранено в «Мои контакты»');
+  });
+  /* «Свободен сейчас» на карточке человека: лист с длительностью и зоной (FIX.logic.meet freeNow) */
+  function f2FnState() { const st = D.st('F2'); return st.fn || (st.fn = { min: 30, zone: 'magnolia' }); }
+  function f2FnSheet() {
+    const st = f2FnState(), m4 = F.MEET4, mine = m4.freeNowMine();
+    D.openSheet('<div class="sheet-title">Свободен сейчас</div>' +
+      '<div class="ppl-note" style="margin-bottom:8px">Вас увидят в списке «Свободны рядом» в этой зоне.</div>' +
+      '<div class="chip-rail">' + [30, 60].map(mn => '<button class="chip' + (st.min === mn ? ' on' : '') + '" data-act="f2-fn-min" data-arg="' + mn + '">' + mn + ' мин</button>').join('') + '</div>' +
+      '<div class="chip-rail" style="margin-top:8px">' + m4.ZONES.map(z => '<button class="chip' + (st.zone === z.id ? ' on' : '') + '" data-act="f2-fn-zone" data-arg="' + z.id + '">' + esc(z.name) + '</button>').join('') + '</div>' +
+      '<div class="ppl-sheet-actions"><button class="btn btn-primary btn-block" data-act="f2-fn-set">Включить</button>' +
+      (mine ? '<button class="btn btn-ghost btn-block" data-act="f2-fn-off">Выключить</button>' : '') +
+      '<button class="btn btn-ghost btn-block" data-act="sheet-close">Отмена</button></div>');
+  }
+  function f2FreeNowBtn() {
+    const m4 = F.MEET4; if (!m4) { return ''; }
+    const mine = m4.freeNowMine();
+    if (mine) {
+      const left = Math.max(0, Math.round((mine.until - F.logic.time.now()) / 60));
+      return '<button class="btn ppl-quiet btn-sm" data-act="f2-fn-ask">Свободен: ' + left + ' мин · ' + esc(m4.zoneName(mine.zone)) + '</button>';
+    }
+    return '<button class="btn ppl-quiet btn-sm" data-act="f2-fn-ask">Свободен сейчас</button>';
+  }
+  D.action('f2-fn-ask', () => { f2FnSheet(); });
+  D.action('f2-fn-min', el => { f2FnState().min = parseInt(el.dataset.arg, 10); f2FnSheet(); });
+  D.action('f2-fn-zone', el => { f2FnState().zone = el.dataset.arg; f2FnSheet(); });
+  D.action('f2-fn-set', () => {
+    const st = f2FnState(), r = F.MEET4.freeNowSet(st.min, st.zone);
+    if (r && r.ok) { D.closeSheet(); D.rerender(); D.toast('Отмечено: свободны ' + st.min + ' мин'); }
+    else { D.toast('Не удалось отметить статус'); }
+  });
+  D.action('f2-fn-off', () => {
+    const r = F.MEET4.freeNowClear();
+    D.closeSheet(); D.rerender();
+    if (r && r.ok !== false) { D.toast('Статус «Свободен сейчас» снят'); }
   });
   D.action('ext-site', el => D.toast('Сайт ' + el.dataset.arg + ' откроется во внешнем браузере (в демо переход не выполняется)'));
 
@@ -665,28 +755,36 @@
     }
   });
 
-  /* ================= F11 «Хочу встретиться» ================= */
+  /* ================= F11 «Хочу встретиться» =================
+     Окна и места — из suggest meet.js (абсолютные минуты, до трёх); отправка — createRequest. */
 
-  /* предложения окна и стола: от системы (до трёх) и окно, выбранное вами в G2 (оно ставится первым) */
-  const NETSP = 'Нетворкинг-зона B2B';
-  const propKey = x => x.day + ' ' + x.label + ' ' + x.table;
-  const chipText = x => (x.day === '27.02' ? '' : P.dayWord(x.day) + ' ') + x.label + (x.table ? ' · стол ' + x.table : '');
+  const SRC2MEET = { card: 'profile', feed: 'intro', ask: 'match', coffee: 'coffee', alt: 'suggestion', ai: 'suggestion', scan: 'scan', hb: 'buyer' };
+  const RMIN = 10, RMAX = 280;
+  function propWindows(pid) {
+    const m4 = F.MEET4;
+    if (!m4) { return []; }
+    try { const s = m4.suggest(pid); return (s && s.windows) || []; } catch (e) { return []; }
+  }
+  function winText(w) {
+    const m4 = F.MEET4, t = m4.whenOf(w.start, w.end);
+    return { day: t.day, dayWord: t.dayWord, time: t.time, place: w.mode === 'table' ? m4.spaceName(w.spaceId || '') + (w.tableNo != null ? ', стол ' + w.tableNo : '') : 'по месту', w: w };
+  }
+  const capWord = s => s ? s.charAt(0).toUpperCase() + s.slice(1) : s;
+  const chipWin = x => (x.day === (FIX.NOW && FIX.NOW.day) ? '' : capWord(x.dayWord) + ' ') + x.time.split('–')[0] + (x.place === 'по месту' ? ' · по месту' : '');
+  /* предложения окна: список suggest-окон (уже проверены на занятость обеих сторон) */
   function proposalFor(pid) {
-    S.draft = S.draft || {};
-    const list = P.suggestions(pid, 3).map(x => ({ day: x.day, label: x.label, table: x.table, space: NETSP }));
-    const d = S.draft[pid];
-    if (d && d.label && !list.some(x => propKey(x) === propKey(Object.assign({ day: '27.02' }, d)))) {
-      list.unshift({ day: d.day || '27.02', label: d.label, table: d.table, space: d.space || NETSP, spaceId: d.spaceId, custom: true });
-    }
+    const list = propWindows(pid).map(winText);
     const st = D.st('F11');
     st.pick = st.pick || {};
     const sel = Math.min(st.pick[pid] || 0, Math.max(0, list.length - 1));
     return { list: list, sel: sel, pr: list[sel] || null };
   }
+  function pendingMax() { try { return F.logic.params.get('meet.outbound_pending_max'); } catch (e) { return 5; } }
   function sendBlockers(pid, text) {
     if (meetOf(pid)) { return 'У вас уже есть встреча с этим человеком.'; }
-    if (P.pendingOut() >= P.LIMITS.outPending) { return 'Лимит ожидающих заявок исчерпан: ' + P.LIMITS.outPending + ' из ' + P.LIMITS.outPending + '. Дождитесь ответа или отзовите одну.'; }
-    if (!text || text.trim().length < P.LIMITS.reasonMin) { return 'Напишите сообщение, не короче ' + P.LIMITS.reasonMin + ' знаков.'; }
+    const po = P.pendingOut(), mx = pendingMax();
+    if (po >= mx) { return 'Лимит ожидающих заявок исчерпан: ' + po + ' из ' + mx + '. Дождитесь ответа или отзовите одну.'; }
+    if (!text || text.trim().length < RMIN) { return 'Напишите сообщение, не короче ' + RMIN + ' знаков.'; }
     return '';
   }
 
@@ -699,14 +797,14 @@
       ac: ['AC-PPL-06', 'AC-MEET-11', 'AC-MEET-12'],
       what: [
         'Сообщение до 280 знаков с подсказкой-примером; 281-й знак не принимается, счётчик живой.',
-        'Система предлагает окно и стол в Нетворкинг-зоне B2B из окон, свободных у вас и у человека и не пересекающихся с принятыми и записанными пунктами «Мой путь»; если все сегодняшние окна заняты, предлагаются ближайшие завтра. Можно выбрать другой вариант или открыть выбор окна G2.',
-        'Отправка через лист подтверждения: создаётся заявка на встречу, источник записан (карточка человека, интро и лента, подборка по запросу, Предметный кофе, скан на стенде, Hosted Buyer); дальше экран заявки G3.',
+        'Система предлагает до трёх окон из свободных у вас и у человека (проверка встреч, «Мой путь», переезды); место — стол пространства или «по месту».',
+        'Отправка через лист подтверждения: создаётся заявка на встречу в модели meet.* (FIX.S4.meet), источник записан; дальше экран заявки G3.',
         'Состояния: нет общих окон (ведёт в G11), встреча уже назначена, лимит ожидающих заявок.'
       ],
       rules: [
         'Сообщение обязательно (не короче 10 знаков) и не длиннее 280; заявка создаётся только после нажатия подтверждения в листе.',
-        'Предлагаются только окна без пересечений с вашими встречами и принятыми или записанными пунктами «Мой путь» и со свободным столом; в пиковое окно сегодня 14:30 свободных столов нет.',
-        'Лимит ожидающих исходящих заявок — 5 (FR-MEET-09); заявка живёт 12 часов (AC-MEET-03). Одна встреча на человека.',
+        'Окна проверены на свободное время обеих сторон, встречи и пункты «Мой путь», занятость столов и переезды между залами.',
+        'Лимит ожидающих исходящих заявок — из параметров meet.*; заявка живёт до срока ответа (respond_by). Одна активная заявка на пару людей.',
         'Действие дополняет «Познакомиться» (F3), не заменяет его; переписка в приложении только в Ленте.'
       ],
       depends: ['D-50', 'D-55', 'FR-PPL-10', 'O-24']
@@ -730,16 +828,16 @@
           '<button class="btn btn-secondary btn-sm" data-go="G11/' + pid + '">Что можно сделать</button></div>';
       } else {
         const x = prop.pr;
-        propHTML = '<div class="ppl-prop"><div class="lbl">Система предлагает окно и стол</div>' +
-          '<div class="big">' + esc(x.label) + ', стол ' + x.table + '</div>' +
-          '<div class="sub">' + esc(x.space) + ' · ' + esc(P.dayWord(x.day)) + ', ' + esc(x.day) + ', ' + esc(range(x.label)) + ' · 30\u00A0минут' + (x.custom ? ' · выбрано вами' : '') + '</div>' +
-          (todayNote && !x.custom ? '<div class="sub">' + esc(todayNote) + '</div>' : '') +
+        propHTML = '<div class="ppl-prop"><div class="lbl">Система предлагает окно и место</div>' +
+          '<div class="big">' + esc(capWord(x.dayWord)) + ', ' + esc(x.time.split('–')[0]) + '</div>' +
+          '<div class="sub">' + esc(x.place) + ' · ' + esc(x.day) + ' · 30\u00A0минут' + (x.custom ? ' · выбрано вами' : '') + '</div>' +
+          (todayNote ? '<div class="sub">' + esc(todayNote) + '</div>' : '') +
           (prop.list.length > 1 ? '<div class="ppl-chips">' + prop.list.map((y, i) =>
-            '<button class="chip' + (i === prop.sel ? ' on' : '') + '" data-act="f11-pick" data-arg="' + pid + '|' + i + '">' + esc(chipText(y)) + '</button>').join('') + '</div>' : '') +
-          '<div class="acts"><button class="btn ppl-quiet btn-sm" data-go="G2/' + pid + '">Другое окно или стол</button></div></div>';
+            '<button class="chip' + (i === prop.sel ? ' on' : '') + '" data-act="f11-pick" data-arg="' + pid + '|' + i + '">' + esc(chipWin(y)) + '</button>').join('') + '</div>' : '') +
+          '<div class="acts"><button class="btn ppl-quiet btn-sm" data-go="G2/' + pid + '">Другое окно или место</button></div></div>';
       }
       return '<div class="scr">' +
-        D.head(Object.assign({ eyebrow: 'Предложить встречу', title: 'Хочу встретиться', sub: esc(p.name) + ' · ' + esc(p.company), paren: paren('система предлагает окно и стол, вы подтверждаете') }, backOf('F2/' + pid))) +
+        D.head(Object.assign({ eyebrow: 'Предложить встречу', title: 'Хочу встретиться', sub: esc(p.name) + ' · ' + esc(p.company), paren: paren('система предлагает окно и место, вы подтверждаете') }, backOf('F2/' + pid))) +
         '<div class="ppl-body">' +
         '<button class="ppl-who" data-go="F2/' + pid + '">' + avatar(p.name, 'sm') + '<span class="grow"><span class="r-title">' + esc(p.name) + '</span><span class="r-sub">' + esc(p.role) + ' · ' + esc(p.company) + '</span></span>' + tariffTag(p.tariff) + icon('chevR') + '</button>' +
         (mt ? '<div class="banner ok">' + icon('check') + '<div class="cap"><b>У вас уже есть встреча:</b> ' + esc(when(mt.day, range(mt.start, mt.dur))) + ', ' + esc(mt.place) + '. <button class="ppl-inline" data-go="G4/' + mt.id + '">Открыть встречу</button></div></div>' : '') +
@@ -782,23 +880,25 @@
     const src = (S.srcMap || {})[pid] || 'card', x = prop.pr;
     confirmSheet({
       title: 'Отправить заявку?',
-      body: '<div class="ppl-sheet-sum"><div class="ppl-dl">' + sumRow('С кем', p.name + ' · ' + p.company) + sumRow('Когда', P.dayWord(x.day) + ', ' + x.day + ', ' + range(x.label)) +
-        sumRow('Где', x.space + ', стол ' + x.table) + sumRow('Откуда заявка', SRC[src]) + '</div></div>' +
+      body: '<div class="ppl-sheet-sum"><div class="ppl-dl">' + sumRow('С кем', p.name + ' · ' + p.company) +
+        sumRow('Когда', capWord(x.dayWord) + ', ' + x.time) + sumRow('Где', x.place) + sumRow('Откуда заявка', SRC[SRC2MEET[src] ? src : 'card'] || SRC[src] || src) + '</div></div>' +
         '<div class="ppl-note">«' + esc(text.length > 120 ? text.slice(0, 120) + '…' : text) + '»</div>' +
-        '<div class="ppl-note" style="margin-top:8px">Окно и стол будут удержаны за вами до ответа. Заявка живёт ' + P.REQ_TTL_H + ' часов.</div>',
+        '<div class="ppl-note" style="margin-top:8px">Окно будет предложено в заявке до срока ответа. Заявка живёт до срока из параметров встреч.</div>',
       ok: 'Отправить заявку', act: 'f11-confirm', arg: pid
     });
   });
   D.action('f11-confirm', el => {
     const pid = el.dataset.arg, p = person(pid), text = S.greeting[pid] || '', prop = proposalFor(pid);
     if (sendBlockers(pid, text) || !prop.pr) { D.closeSheet(); return; }
-    const src = (S.srcMap || {})[pid] || 'card', x = prop.pr;
-    const m = { id: newMeetId(), kind: 'meet', who: { type: 'person', id: pid }, day: x.day, start: x.label, dur: 30,
-      space: NETSP, place: NETSP + ' · стол ' + x.table, table: x.table, status: 'pending', source: SRC[src], greeting: text };
-    S.meets.push(m);
-    delete S.draft[pid];
+    const src = (S.srcMap || {})[pid] || 'card', w = prop.pr.w;
+    const r = F.MEET4.sendRequest({
+      to: pid, reason: text.trim(), source: SRC2MEET[src] || 'profile',
+      placeMode: w.mode === 'table' ? 'table' : 'on_site',
+      windows: [{ start: w.start, end: w.end, mode: w.mode, spaceId: w.spaceId, tableId: w.tableId, tableNo: w.tableNo, slotId: w.slotId }]
+    });
     D.closeSheet();
-    location.hash = '#/G3/' + m.id;
+    if (!r.ok) { D.toast(r.error === 'conflict' ? 'С этим человеком уже есть активная заявка или встреча' : 'Не удалось отправить заявку'); return; }
+    location.hash = '#/G3/' + r.request.id;
     D.toast('Заявка на встречу отправлена: ' + p.name);
   });
 
@@ -828,8 +928,8 @@
       ],
       rules: [
         'Причина обязательна и ограничена 280 знаками; адресат видит её вместе с теми вашими полями (цель, польза), которые настройки видимости открывают всем участникам; закрытое поле «Только вы» адресату не показывается и не обещается.',
-        'Заявка живёт 12 часов; ответы адресата: принять, отклонить, позже (FR-PPL-03).',
-        'Ожидающих исходящих заявок не более 5; принятая заявка раскрывает выбранные контакты обеим сторонам.',
+        'Заявка живёт до срока ответа из параметров; ответы адресата: ответить или отклонить (FR-PPL-03).',
+        'Лимит исходящих ожидающих — из параметров meet.*; принятый ответ ведёт к встрече (заявка на встречу F11/G3).',
         'Заявка на знакомство не чат: внутри приложения чаты есть только в Ленте и в «Мой чат».'
       ],
       depends: ['D-33', 'D-47', 'FR-PPL-03']
@@ -837,18 +937,19 @@
     html(ctx) {
       const pid = (ctx.param && person(ctx.param)) ? ctx.param : 'p05';
       const p = person(pid), cur = f3Cur(pid);
-      const sentOut = S.out.filter(r => r.to === pid && r.status === 'pending')[0];
+      const sentOut = (F.MEET4 ? F.MEET4.introsOut() : []).filter(x => x.other === pid && (x.i.state === 'sent' || x.i.state === 'read'))[0];
       const text = cur.reason || '';
       const len = text.length;
       const block = f3Blockers(pid, text);
-      const ok = !block && len >= P.LIMITS.reasonMin && len <= P.LIMITS.reasonMax;
+      const ok = !block && len >= RMIN && len <= RMAX;
 
       if (sentOut) {
+        const ireason = sentOut.i.reason || '';
         return '<div class="scr">' +
           D.head(Object.assign({ eyebrow: 'Заявка отправлена', title: 'Ждём ответа', sub: esc(p.name) + ' · ' + esc(p.company), paren: paren('ответ придёт уведомлением и в раздел «Заявки»') }, backOf('F2/' + pid))) +
           '<div class="ppl-body">' +
-          '<div class="banner ok">' + icon('check') + '<div><div class="b-title">Заявка отправлена: ' + esc(p.name) + '</div><div class="cap">«' + esc(sentOut.reason.slice(0, 120)) + (sentOut.reason.length > 120 ? '…' : '') + '»</div></div></div>' +
-          '<div class="banner">' + icon('clock') + '<div class="cap">Заявка живёт ' + P.REQ_TTL_H + ' часов. Если ответа не будет, она закроется, и место в лимите вернётся.</div></div>' +
+          '<div class="banner ok">' + icon('check') + '<div><div class="b-title">Заявка отправлена: ' + esc(p.name) + '</div><div class="cap">' + esc(sentOut.status) + (ireason ? ': «' + esc(ireason.slice(0, 120)) + (ireason.length > 120 ? '…' : '') + '»' : '') + '</div></div></div>' +
+          '<div class="banner">' + icon('clock') + '<div class="cap">Ответ придёт уведомлением и в разделе «Заявки». Если ответа не будет, заявка закроется по сроку.</div></div>' +
           '<button class="btn btn-primary btn-block" data-go="' + meetGo(pid, 'card') + '">' + icon('route') + 'Хочу встретиться</button>' +
           '<button class="btn btn-secondary btn-block" data-go="F5">Мои исходящие</button>' +
           '<button class="btn btn-ghost btn-block" data-go="F1">К участникам</button></div></div>';
@@ -861,7 +962,7 @@
         '<div class="banner warn" id="f3-block" style="' + (block ? '' : 'display:none') + '">' + icon('alert') + '<div class="cap" id="f3-block-t">' + esc(block) + '</div></div>' +
         '<div class="field ppl-textarea-wrap"><label for="f3-reason">Причина знакомства <span class="cap">· обязательно, до 280 знаков</span></label>' +
         '<textarea class="textarea" id="f3-reason" maxlength="280" placeholder="Что объединяет, что хотите обсудить, какую пользу можете принести">' + esc(text) + '</textarea>' +
-        '<div class="counter"><span id="f3-cnt">' + len + ' / 280</span><span class="cap" id="f3-min">' + (len > 0 && len < P.LIMITS.reasonMin ? ' · минимум ' + P.LIMITS.reasonMin + ' знаков' : '') + '</span></div></div>' +
+        '<div class="counter"><span id="f3-cnt">' + len + ' / 280</span><span class="cap" id="f3-min">' + (len > 0 && len < RMIN ? ' · минимум ' + RMIN + ' знаков' : '') + '</span></div></div>' +
         '<div class="banner">' + icon('info') + '<div class="cap">Адресат увидит ' + esc(sv.text) + '.' + (sv.note ? ' ' + esc(sv.note) + ' <button class="ppl-inline" data-go="L6">Изменить в «Приватности»</button>' : '') + '</div></div>' +
         '<div class="ppl-note">После принятия откроются контакты, которые вы выберете. Чаты в приложении есть только в Ленте, поэтому дальше вы договариваетесь о встрече или пишете в Telegram.</div>' +
         '<button class="btn btn-primary btn-block" id="f3-send" data-act="f3-ask" data-arg="' + pid + '"' + (ok ? '' : ' disabled') + '>Отправить заявку</button>' +
@@ -879,10 +980,10 @@
         autosize(ta, 220);
         f3Cur(pid).reason = t;
         const block = f3Blockers(pid, t);
-        const ok = !block && len >= P.LIMITS.reasonMin;
+        const ok = !block && len >= RMIN;
         const g = id => host.querySelector(id);
         if (g('#f3-cnt')) { g('#f3-cnt').textContent = len + ' / 280'; }
-        if (g('#f3-min')) { g('#f3-min').textContent = len > 0 && len < P.LIMITS.reasonMin ? ' · минимум ' + P.LIMITS.reasonMin + ' знаков' : ''; }
+        if (g('#f3-min')) { g('#f3-min').textContent = len > 0 && len < RMIN ? ' · минимум ' + RMIN + ' знаков' : ''; }
         if (g('#f3-send')) { g('#f3-send').disabled = !ok; }
         if (g('#f3-hint')) { g('#f3-hint').textContent = ok || block ? '' : 'напишите причину, чтобы отправить'; }
       });
@@ -890,10 +991,10 @@
   });
   D.action('f3-ask', el => {
     const pid = el.dataset.arg, p = person(pid), text = f3Cur(pid).reason || '';
-    if (f3Blockers(pid, text) || text.trim().length < P.LIMITS.reasonMin) { return; }
+    if (f3Blockers(pid, text) || text.trim().length < RMIN) { return; }
     confirmSheet({
       title: 'Отправить заявку?',
-      body: '<div class="ppl-sheet-sum"><div class="ppl-dl">' + sumRow('Кому', p.name + ' · ' + p.company) + sumRow('Срок заявки', P.REQ_TTL_H + ' часов') + '</div></div>' +
+      body: '<div class="ppl-sheet-sum"><div class="ppl-dl">' + sumRow('Кому', p.name + ' · ' + p.company) + sumRow('Срок заявки', 'до ответа адресата') + '</div></div>' +
         '<div class="ppl-note">«' + esc(text.length > 140 ? text.slice(0, 140) + '…' : text) + '»</div>' +
         '<div class="ppl-note" style="margin-top:8px">' + esc(p.name.split(' ')[0]) + ' увидит ' + esc(sees().text) + '. Контакты откроются только после принятия.</div>',
       ok: 'Отправить заявку', act: 'f3-confirm', arg: pid
@@ -908,33 +1009,36 @@
     D.toast('Заявка на знакомство отправлена');
   });
 
-  /* ================= F4 «Входящие заявки» ================= */
+  /* ================= F4 «Входящие заявки» =================
+     Знакомства из FIX.logic.intro (внутри FIX.S4.meet): sent/read — ждут ответа,
+     replied — есть ответ, declined — отклонено. Принятие = ответ с текстом (replyIntro). */
 
-  const IN_LBL = { accepted: 'принята', declined: 'отклонена', later: 'отложена', done: 'принята ранее' };
-  function inStatus(r) { return S.inDec[r.id] || r.status; }
+  const IN_LBL = { sent: 'отправлена', read: 'прочитана', replied: 'есть ответ', declined: 'отклонено' };
+  const IN_CLS = { sent: 'wait', read: 'wait', replied: 'ok', declined: 'off' };
   const goalOf = pid => P.goalOf(pid);
-  function inCard(r) {
-    const p = person(r.from), st = inStatus(r), e = P.ext(r.from);
+  function inCard(x) {
+    const p = person(x.other), st = x.i.state, e = P.ext(x.other);
     let acts = '', note = '';
-    if (st === 'new' || st === 'later') {
-      acts = '<div class="ppl-acts" style="padding-left:0"><button class="btn btn-secondary btn-sm" data-act="f4-acc" data-arg="' + r.id + '">Принять</button>' +
-        (st === 'new' ? '<button class="btn ppl-quiet btn-sm" data-act="f4-later" data-arg="' + r.id + '">Позже</button>' : '') +
-        '<button class="btn ppl-quiet btn-sm" data-act="f4-dec" data-arg="' + r.id + '">Отклонить</button></div>';
-      note = '<span class="ppl-st wait">' + esc(st === 'later' ? 'отложена' : (P.INCOMING_TTL[r.id] || 'ждёт ответа')) + '</span>';
+    if (st === 'sent' || st === 'read') {
+      acts = '<div class="ppl-acts" style="padding-left:0"><button class="btn btn-secondary btn-sm" data-act="f4-reply" data-arg="' + x.id + '">Ответить</button>' +
+        '<button class="btn ppl-quiet btn-sm" data-act="f4-dec" data-arg="' + x.id + '">Отклонить</button></div>';
+      note = '<span class="ppl-st wait">' + esc(x.status) + '</span>';
     } else {
-      note = '<span class="ppl-st ' + (st === 'declined' ? 'off' : 'ok') + '">' + esc(IN_LBL[st] || st) + '</span>';
-      if (st === 'accepted' || st === 'done') {
-        const sh = S.inShared[r.id];
-        acts = (sh ? '<div class="ppl-note">Открыты контакты: ' + esc(sh.length ? sh.join(', ') : 'без контактов') + '</div>' : '') +
-          '<div class="ppl-acts" style="padding-left:0"><button class="btn btn-secondary btn-sm" data-go="' + meetGo(r.from, 'card') + '">Выбрать время встречи</button></div>';
+      note = '<span class="ppl-st ' + IN_CLS[st] + '">' + esc(x.status) + '</span>';
+      if (st === 'replied') {
+        acts = '<div class="ppl-acts" style="padding-left:0"><button class="btn btn-secondary btn-sm" data-go="' + meetGo(x.other, 'card') + '">Хочу встретиться</button></div>';
       }
     }
+    const rp = x.i.reply;
+    const replyTxt = rp && (rp.text || (typeof rp === 'string' ? rp : ''))
+      ? '<div class="ppl-note">Ответ отправлен: «' + esc(String(rp.text || rp).slice(0, 100)) + '»</div>' : '';
     return '<div class="ppl-res"><div class="ppl-main-row">' +
-      '<button class="ppl-main" data-go="F2/' + r.from + '">' + avatar(p.name, 'sm') +
+      '<button class="ppl-main" data-go="F2/' + x.other + '">' + avatar(p.name, 'sm') +
       '<span class="ppl-t"><span class="ppl-name">' + esc(p.name) + tariffTag(p.tariff) + '</span><span class="ppl-role">' + esc(p.role) + ' · ' + esc(p.company) + '</span></span>' +
       '<span class="ppl-chev">' + icon('chevR') + '</span></button></div>' +
-      '<div class="ppl-quote">«' + esc(r.reason) + '»</div>' +
-      (goalOf(r.from) || e.why ? '<div class="ppl-note">' + esc([goalOf(r.from) ? 'Цель: ' + goalOf(r.from) : '', e.why ? whyText(e.why) : ''].filter(Boolean).join(' · ')) + '</div>' : '') + note + acts + '</div>';
+      '<div class="ppl-quote">«' + esc(x.i.reason || '') + '»</div>' +
+      (goalOf(x.other) || e.why ? '<div class="ppl-note">' + esc([goalOf(x.other) ? 'Цель: ' + goalOf(x.other) : '', e.why ? whyText(e.why) : ''].filter(Boolean).join(' · ')) + '</div>' : '') +
+      replyTxt + note + acts + '</div>';
   }
 
   D.register('F4', {
@@ -945,74 +1049,82 @@
       fr: ['FR-PPL-03', 'FR-PPL-04', 'FR-MEET-09'],
       ac: ['AC-PPL-01', 'AC-PPL-02'],
       what: [
-        'Очередь входящих заявок на знакомство с причиной каждого, сроком до закрытия и целью отправителя.',
-        'Счётчик «сегодня принято N из 4» совпадает со строками «принята» в списке; ответы «Принять» (лист: какие контакты открыть), «Позже», «Отклонить» (лист подтверждения).',
-        'После принятия: какие контакты открыты и кнопка «Выбрать время встречи» (F11).'
+        'Очередь входящих знакомств с причиной каждого и контекстом отправителя (карточка, подбор, лента).',
+        'Счётчик «сегодня принято N из 4» (meet.inbound_confirmed_per_day) совпадает со строками «есть ответ» в списке; ответы: «Ответить» (свободный текст) и «Отклонить».',
+        'На «Ответить» — текстовый ответ без выбора контактов: видимость контактов задаётся настройками приватности; после ответа можно отправить заявку на встречу.'
       ],
       rules: [
-        'Входящих заявок принимается не более 4 в день; принятая заявка расходует лимит, при исчерпании «Принять» недоступна.',
-        'Принятая заявка раскрывает только выбранные контакты, и обеим сторонам (FR-PPL-04, AC-PPL-02).',
-        'Отклонённая заявка видна отправителю как «отклонено» без деталей; заявка живёт 12 часов.',
-        'Принять и отклонить можно только через лист подтверждения (Q-27).'
+        'Входящих знакомств принимается не более 4 в день (meet.inbound_confirmed_per_day); исчерпание закрывает «Ответить».',
+        'Знакомство не создаёт встречу и не занимает окно — бронь появляется только после заявки на встречу и её принятия.',
+        'Отклонённое знакомство видно отправителю как «отклонено» без деталей.',
+        'Отклонить можно сразу; отдельного состояния «позже» у знакомства нет.'
       ],
       depends: ['D-47', 'FR-PPL-03', 'FR-PPL-04']
     },
     html() {
-      const reqs = F.INCOMING_REQS;
-      const pending = reqs.filter(r => { const s = inStatus(r); return s === 'new' || s === 'later'; });
-      const rest = reqs.filter(r => { const s = inStatus(r); return s !== 'new' && s !== 'later'; });
-      const used = P.inAccepted(), lim = F.REQ_LIMIT.day;
+      const m4 = F.MEET4;
+      /* просмотр = прочтение: sent → read до построения списка */
+      if (m4) { m4.introsIn().forEach(x => { if (x.i.state === 'sent') { try { m4.readIntro(x.id); } catch (e) {} } }); }
+      const reqs = m4 ? m4.introsIn() : [];
+      const pending = reqs.filter(x => x.i.state === 'sent' || x.i.state === 'read');
+      const rest = reqs.filter(x => x.i.state !== 'sent' && x.i.state !== 'read');
+      const used = P.inAccepted();
+      let lim = 4; try { lim = F.logic.params.get('meet.in_day_max'); } catch (e) {}
       return '<div class="scr">' +
         D.head(Object.assign({ eyebrow: 'Заявки', title: 'Входящие', sub: 'Знакомства с участниками', paren: paren('сегодня принято ' + used + ' из ' + lim) }, backOf('F1'))) +
         D.segbar(SEG_REQ, 'F4') +
         '<div class="ppl-body">' +
-        (used >= lim ? '<div class="banner warn">' + icon('alert') + '<div class="cap"><b>Лимит на сегодня исчерпан.</b> Новые заявки можно будет принять завтра, отложенные остаются в очереди.</div></div>' : '') +
+        (used >= lim ? '<div class="banner warn">' + icon('alert') + '<div class="cap"><b>Лимит на сегодня исчерпан.</b> Новые заявки можно будет принять завтра.</div></div>' : '') +
         (pending.length ? pending.map(inCard).join('') : '<div class="banner ok">' + icon('check') + '<div><div class="b-title">Очередь пуста</div><div class="cap">Новых заявок нет, ответим уведомлением, когда появятся.</div></div></div>') +
         (rest.length ? '<div class="ppl-sec">Ранее</div>' + rest.map(inCard).join('') : '') +
-        '<div class="ppl-note">Заявка на знакомство не чат: после принятия откроются выбранные контакты и можно назначить встречу.</div>' +
+        '<div class="ppl-note">Заявка на знакомство не чат: после ответа можно отправить заявку на встречу.</div>' +
         '</div></div>';
     }
   });
-  D.action('f4-later', el => { S.inDec[el.dataset.arg] = 'later'; D.rerender(); D.toast('Отложено, заявка остаётся в очереди'); });
+  /* ответ на входящее знакомство — текстовый ответ (replyIntro) */
+  D.action('f4-reply', el => {
+    const x = (F.MEET4 ? F.MEET4.introsIn().concat(F.MEET4.introsOut()) : []).filter(y => y.id === el.dataset.arg)[0];
+    const p = x ? person(x.other) : null;
+    D.openSheet('<div class="sheet-title">Ответить на заявку</div>' +
+      (p ? '<div class="ppl-note" style="margin-bottom:8px">' + esc(p.name) + ' увидит ваш ответ.</div>' : '') +
+      '<div class="field ppl-textarea-wrap"><textarea class="textarea" id="f4-reply-t" maxlength="280" placeholder="Короткий ответ: согласны на знакомство или что обсудить"></textarea></div>' +
+      '<div class="ppl-sheet-actions"><button class="btn btn-primary btn-block" data-act="f4-reply-do" data-arg="' + el.dataset.arg + '">Отправить ответ</button>' +
+      '<button class="btn btn-ghost btn-block" data-act="sheet-close">Отмена</button></div>');
+  });
+  D.action('f4-reply-do', el => {
+    const t = ((document.getElementById('f4-reply-t') || {}).value || '').trim();
+    if (t.length < 3) { D.toast('Напишите ответ, не короче 3 знаков'); return; }
+    const r = F.MEET4.replyIntro(el.dataset.arg, t.slice(0, 280));
+    D.closeSheet(); D.rerender();
+    D.toast(r && r.ok !== false ? 'Ответ отправлен' : 'Не удалось отправить ответ');
+  });
   D.action('f4-dec', el => {
-    const r = F.INCOMING_REQS.filter(x => x.id === el.dataset.arg)[0], p = person(r.from);
+    const x = (F.MEET4 ? F.MEET4.introsIn() : []).filter(y => y.id === el.dataset.arg)[0];
+    const p = x ? person(x.other) : null;
     confirmSheet({
       title: 'Отклонить заявку?',
-      body: '<div class="ppl-note">' + esc(p.name) + ' увидит только «отклонено», без деталей. Новую заявку ' + esc(p.name.split(' ')[0]) + ' отправить не сможет.</div>',
-      ok: 'Отклонить заявку', act: 'f4-dec-do', arg: r.id, danger: true
+      body: '<div class="ppl-note">' + esc(p ? p.name : 'Отправитель') + ' увидит только «отклонено», без деталей.</div>',
+      ok: 'Отклонить заявку', act: 'f4-dec-do', arg: el.dataset.arg, danger: true
     });
   });
-  D.action('f4-dec-do', el => { S.inDec[el.dataset.arg] = 'declined'; D.closeSheet(); D.rerender(); D.toast('Заявка отклонена'); });
-  D.action('f4-acc', el => {
-    const r = F.INCOMING_REQS.filter(x => x.id === el.dataset.arg)[0], p = person(r.from);
-    const lim = P.inAccepted() >= F.REQ_LIMIT.day;
-    const row = (k, label, val, on) => '<label class="toggle-row" style="cursor:pointer"><div><div class="tr-title" style="font-weight:600;font-size:14px">' + esc(label) + '</div><div class="tr-sub">' + esc(val || 'не заполнено') + '</div></div>' +
-      '<span class="toggle"><input type="checkbox" data-share="' + k + '"' + (on && val ? ' checked' : '') + (val ? '' : ' disabled') + '><span class="tr"></span></span></label>';
-    confirmSheet({
-      title: 'Принять заявку?',
-      body: '<div class="ppl-note">' + esc(p.name) + ' увидит выбранные вами контакты, а вы увидите контакты отправителя по его настройкам видимости.</div>' +
-        '<div class="ppl-sheet-sum" style="padding:2px 14px">' + row('Telegram', 'Telegram', myVal('telegram'), true) + row('Instagram', 'Instagram', myVal('instagram'), false) + row('Телефон', 'Телефон', F.ME.phone, false) + '</div>' +
-        (lim ? '<div class="banner warn">' + icon('alert') + '<div class="cap">Лимит входящих на сегодня исчерпан.</div></div>' : ''),
-      ok: 'Принять и открыть контакты', act: 'f4-acc-do', arg: r.id, disabled: lim
-    });
-  });
-  D.action('f4-acc-do', el => {
-    const id = el.dataset.arg;
-    if (P.inAccepted() >= F.REQ_LIMIT.day) { D.closeSheet(); return; }
-    const names = Array.prototype.map.call(document.querySelectorAll('.sheet [data-share]:checked'), x => x.dataset.share);
-    S.inDec[id] = 'accepted'; S.inShared[id] = names;
-    D.closeSheet(); D.rerender(); D.toast('Заявка принята, контакты открыты');
+  D.action('f4-dec-do', el => {
+    const r = F.MEET4.declineIntro(el.dataset.arg);
+    D.closeSheet(); D.rerender();
+    D.toast(r && r.ok !== false ? 'Заявка отклонена' : 'Не удалось отклонить заявку');
   });
 
-  /* ================= F5 «Исходящие заявки» ================= */
+  /* ================= F5 «Исходящие заявки» =================
+     Знакомства (intro) и заявки на встречу (request) из FIX.S4.meet. */
 
-  const OUT_LBL = { pending: 'ждёт ответа', accepted: 'принята', declined: 'отклонена', expired: 'истекла', withdrawn: 'отозвана' };
-  const OUT_CLS = { pending: 'wait', accepted: 'ok', declined: 'off', expired: '', withdrawn: '' };
+  const OUT_LBL = { sent: 'ждёт ответа', opened: 'открыта', read: 'прочитано', accepted: 'принята', replied: 'есть ответ', declined: 'отклонена', expired: 'истекла', cancelled: 'отозвана', withdrawn: 'отозвана' };
+  const OUT_CLS = { sent: 'wait', opened: 'wait', read: 'wait', accepted: 'ok', replied: 'ok', declined: 'off', expired: '', cancelled: '', withdrawn: '' };
 
   function outList() {
-    const l = F.OUTGOING_REQS.map(r => ({ id: r.id, to: r.to, reason: r.reason, status: S.withdrawn[r.id] ? 'withdrawn' : r.status, base: true }));
-    l.push({ id: 'o-exp', to: 'p15', reason: 'Хочу показать идею совместного кейса по рекламе', status: 'expired', base: true });
-    S.out.forEach(r => l.push({ id: r.id, to: r.to, reason: r.reason, status: r.status, base: false, at: r.at, source: r.source }));
+    const l = [];
+    if (F.MEET4) {
+      F.MEET4.introsOut().forEach(x => l.push({ id: x.id, kind: 'intro', to: x.other, reason: x.i.reason || '', state: x.i.state, lbl: x.status }));
+      F.MEET4.requestsOut().forEach(x => l.push({ id: x.id, kind: 'req', to: x.other, reason: x.r.reason || '', state: x.r.state, lbl: x.status, live: x.live, meeting: x.meeting, open: x.open }));
+    }
     return l;
   }
   D.register('F5', {
@@ -1028,9 +1140,9 @@
         'Счётчик ожидающих заявок «N из 5» вместе с заявками на встречу.'
       ],
       rules: [
-        'Заявка живёт 12 часов; без ответа становится «истекла», место в лимите возвращается.',
+        'Срок ответа на заявку — из таблицы meet.response.* (сейчас/сегодня/заранее); просроченная закрывается планировщиком, место в лимите возвращается.',
         'Одна активная заявка на пару людей; причина видна адресату, ваши заметки нет.',
-        'Лимит ожидающих исходящих заявок — 5 (знакомства и встречи вместе).'
+        'Лимит ожидающих исходящих заявок — из параметра meet.outbound_pending_max (знакомства его не расходуют).'
       ],
       depends: ['FR-PPL-03', 'FR-MEET-09']
     },
@@ -1039,39 +1151,41 @@
       const rows = l.map(r => {
         const p = person(r.to);
         let act = '';
-        if (r.status === 'pending') { act = '<button class="btn ppl-quiet btn-sm" data-act="f5-wd" data-arg="' + r.id + '">Отозвать</button>'; }
-        else if (r.status === 'accepted') { act = '<button class="btn btn-secondary btn-sm" data-go="' + meetGo(r.to, 'card') + '">Хочу встретиться</button>'; }
-        else if (r.status === 'expired') { act = '<button class="btn btn-secondary btn-sm" data-go="' + meetGo(r.to, 'card') + '">Предложить встречу</button>'; }
+        if (r.kind === 'req' && r.open && r.live) { act = '<button class="btn ppl-quiet btn-sm" data-act="f5-wd" data-arg="' + r.id + '">Отозвать</button>'; }
+        else if (r.state === 'replied' || (r.kind === 'req' && r.state === 'accepted')) { act = r.meeting ? '<button class="btn btn-secondary btn-sm" data-go="G4/' + r.meeting.id + '">Открыть встречу</button>' : '<button class="btn btn-secondary btn-sm" data-go="' + meetGo(r.to, 'card') + '">Хочу встретиться</button>'; }
+        else if (r.state === 'declined' || r.state === 'expired' || r.state === 'cancelled') { act = '<button class="btn btn-secondary btn-sm" data-go="' + meetGo(r.to, 'card') + '">Предложить встречу</button>'; }
         return '<div class="ppl-res"><div class="ppl-main-row"><button class="ppl-main" data-go="F2/' + r.to + '">' + avatar(p.name, 'sm') +
           '<span class="ppl-t"><span class="ppl-name">' + esc(p.name) + '</span><span class="ppl-role">' + esc(p.company) + '</span></span><span class="ppl-chev">' + icon('chevR') + '</span></button></div>' +
           '<div class="ppl-quote">«' + esc(r.reason) + '»</div>' +
-          (r.source && r.source !== SRC.card ? '<div class="ppl-note">Откуда заявка: ' + esc(r.source) + '</div>' : '') +
-          '<div class="ppl-between"><span class="ppl-st ' + OUT_CLS[r.status] + '">' + esc(OUT_LBL[r.status]) + '</span>' + act + '</div></div>';
+          '<div class="ppl-note">' + (r.kind === 'intro' ? 'Знакомство' : 'Заявка на встречу') + '</div>' +
+          '<div class="ppl-between"><span class="ppl-st ' + OUT_CLS[r.state] + '">' + esc(r.lbl || OUT_LBL[r.state] || r.state) + '</span>' + act + '</div></div>';
       }).join('');
-      const n = P.pendingOut();
+      const po = F.MEET4 ? F.MEET4.pendingOut() : { count: 0, max: 5 };
       return '<div class="scr">' +
-        D.head(Object.assign({ eyebrow: 'Заявки', title: 'Исходящие', sub: 'Отправленные заявки на знакомство', paren: paren('заявка живёт ' + P.REQ_TTL_H + ' часов') }, backOf('F1'))) +
+        D.head(Object.assign({ eyebrow: 'Заявки', title: 'Исходящие', sub: 'Отправленные заявки и знакомства', paren: paren('заявки живут до срока ответа') }, backOf('F1'))) +
         D.segbar(SEG_REQ, 'F5') +
         '<div class="ppl-body">' +
-        '<div class="ppl-box pad"><div class="ppl-prog"><span class="ppl-note" style="flex:none">Ожидают ответа</span><span class="progress"><i style="width:' + Math.min(100, n / P.LIMITS.outPending * 100) + '%"></i></span><b>' + n + ' из ' + P.LIMITS.outPending + '</b></div>' +
-        '<div class="ppl-note">В счёт входят заявки на знакомство и на встречу. Заявки на встречи — в разделе «Встречи».</div></div>' +
+        '<div class="ppl-box pad"><div class="ppl-prog"><span class="ppl-note" style="flex:none">Ожидают ответа</span><span class="progress"><i style="width:' + Math.min(100, po.count / Math.max(1, po.max) * 100) + '%"></i></span><b>' + po.count + ' из ' + po.max + '</b></div>' +
+        '<div class="ppl-note">В счёт входят заявки на встречи. Знакомства и входящие — в разделе «Заявки».</div></div>' +
         rows +
         '<button class="btn btn-secondary btn-block" data-go="F1">Найти ещё людей</button>' +
         '</div></div>';
     }
   });
   D.action('f5-wd', el => {
-    const id = el.dataset.arg, r = outList().filter(x => x.id === id)[0], p = person(r.to);
+    const r = outList().filter(x => x.id === el.dataset.arg)[0];
+    if (!r || r.kind !== 'req') { return; }
+    const p = person(r.to);
     confirmSheet({
       title: 'Отозвать заявку?',
       body: '<div class="ppl-sheet-sum"><div class="ppl-dl">' + sumRow('Кому', p.name + ' · ' + p.company) + '</div></div><div class="ppl-note">Заявка закроется, место в лимите ожидающих вернётся. Позже можно отправить новую.</div>',
-      ok: 'Отозвать заявку', act: 'f5-wd-do', arg: id, danger: true
+      ok: 'Отозвать заявку', act: 'f5-wd-do', arg: el.dataset.arg, danger: true
     });
   });
   D.action('f5-wd-do', el => {
-    const id = el.dataset.arg, own = S.out.filter(x => x.id === id)[0];
-    if (own) { own.status = 'withdrawn'; } else { S.withdrawn[id] = true; }
-    D.closeSheet(); D.rerender(); D.toast('Заявка отозвана');
+    const r = F.MEET4.cancelRequest(el.dataset.arg);
+    D.closeSheet(); D.rerender();
+    D.toast(r && r.ok ? 'Заявка отозвана' : 'Не удалось отозвать заявку');
   });
 
   /* ================= F6 «Предметный кофе» ================= */
@@ -1084,14 +1198,14 @@
   /* с человеком уже есть заявка или встреча (одна встреча на человека): «Пригласить» неактивна */
   function coffeeSent(pid) {
     const m = meetOf(pid);
-    if (m) { return m.status === 'confirmed' ? 'Встреча уже назначена' : 'Заявка уже отправлена'; }
+    if (m) { return m.status === 'confirmed' || m.status === 'held' ? 'Встреча уже назначена' : 'Заявка уже отправлена'; }
     return S.invited[pid] ? 'Заявка уже отправлена' : '';
   }
+  function coffeeZone(pid) { return coffeePoint(pid).id === 'lounge' ? 'magnolia' : 'edelveis'; }
   function coffeeActs(pid) {
-    const p = person(pid), w = P.slots(pid)[0], sent = coffeeSent(pid);
+    const p = person(pid), sent = coffeeSent(pid);
     let inv;
     if (sent) { inv = '<button class="btn btn-secondary btn-sm" disabled>' + sent + '</button>'; }
-    else if (!w) { inv = '<button class="btn btn-secondary btn-sm" disabled>Нет общих окон</button>'; }
     else { inv = '<button class="btn btn-secondary btn-sm" data-act="cof-ask" data-arg="' + pid + '">Пригласить</button>'; }
     return inv + pathBtnPerson(p, { cls: 'ppl-quiet btn-sm' });
   }
@@ -1105,7 +1219,7 @@
       ac: ['AC-PPL-05', 'AC-MEET-12'],
       what: [
         'Подборка дня «Предметный кофе»: девять человек для короткого знакомства, у каждого причина показа одной строкой, аватар, должность и компания.',
-        '«Пригласить» через лист подтверждения: время (первое общее свободное окно, не пересекающееся с «Мой путь») и точка по тарифу (Бизнес-лаунж или кофе-точка); создаётся заявка на встречу с источником «Предметный кофе». Если с человеком уже есть заявка или встреча, кнопка неактивна: «Заявка уже отправлена».',
+        '«Пригласить» через лист подтверждения: окно «по месту» в зоне точки по тарифу (Бизнес-лаунж или кофе-точка), не пересекающееся с «Мой путь» и встречами; создаётся заявка на встречу с источником «Предметный кофе» и срочностью «сейчас». Если с человеком уже есть заявка или встреча, кнопка неактивна: «Заявка уже отправлена».',
         'Счётчик «приглашено» и лимит ожидающих заявок «N из 5»; подпись «подбор выполняется автоматически».'
       ],
       rules: [
@@ -1128,7 +1242,7 @@
         '<div class="ppl-body">' +
         '<div class="ppl-kpis"><div class="kpi-cell"><div class="k">В подборке</div><div class="v">' + picks.length + '</div></div>' +
         '<div class="kpi-cell"><div class="k">Приглашено</div><div class="v">' + inv + '</div></div>' +
-        '<div class="kpi-cell"><div class="k">Ожидают ответа</div><div class="v">' + P.pendingOut() + '<span class="k"> из ' + P.LIMITS.outPending + '</span></div></div></div>' +
+        '<div class="kpi-cell"><div class="k">Ожидают ответа</div><div class="v">' + (F.MEET4 ? F.MEET4.pendingOut().count : 0) + '<span class="k"> из ' + (F.MEET4 ? F.MEET4.pendingOut().max : 5) + '</span></div></div></div>' +
         '<div class="banner info">' + icon('pin') + '<div class="cap"><b>Точки для кофе по вашему тарифу:</b> ' + esc(pts.map(x => x.name + ' (' + x.note + ')').join('; ')) + '</div></div>' +
         (D.circle ? D.circle.bar() : '') + (cf6 && cf6.thin ? D.circle.thin() : '') +
         '<div class="ppl-box"><div class="ppl-list">' + rows + '</div></div>' +
@@ -1138,24 +1252,29 @@
     }
   });
   D.action('cof-ask', el => {
-    const pid = el.dataset.arg, p = person(pid), w = P.slots(pid)[0], pt = coffeePoint(pid);
-    if (!w || coffeeSent(pid)) { return; }
-    const full = P.pendingOut() >= P.LIMITS.outPending;
+    const pid = el.dataset.arg, p = person(pid), pt = coffeePoint(pid);
+    if (coffeeSent(pid)) { return; }
+    const po = F.MEET4 ? F.MEET4.pendingOut() : { count: 0, max: 5 };
+    const full = po.count >= po.max;
     confirmSheet({
       title: 'Пригласить на кофе?',
-      body: '<div class="ppl-sheet-sum"><div class="ppl-dl">' + sumRow('Кого', p.name + ' · ' + p.company) + sumRow('Когда', P.dayWord(w.day) + ', ' + w.day + ', ' + range(w.label)) + sumRow('Где', pt.name) + sumRow('Откуда заявка', 'Предметный кофе') + '</div></div>' +
-        (full ? '<div class="banner warn">' + icon('alert') + '<div class="cap">Лимит ожидающих заявок исчерпан: ' + P.LIMITS.outPending + ' из ' + P.LIMITS.outPending + '.</div></div>'
-              : '<div class="ppl-note">Приглашение уйдёт сразу, ответ придёт уведомлением. Заявка живёт ' + P.REQ_TTL_H + ' часов.</div>'),
+      body: '<div class="ppl-sheet-sum"><div class="ppl-dl">' + sumRow('Кого', p.name + ' · ' + p.company) + sumRow('Где', pt.name + ' · зона «' + (F.MEET4 ? F.MEET4.zoneName(coffeeZone(pid)) : '') + '»') + sumRow('Откуда заявка', 'Предметный кофе') + '</div></div>' +
+        (full ? '<div class="banner warn">' + icon('alert') + '<div class="cap">Лимит ожидающих заявок исчерпан: ' + po.count + ' из ' + po.max + '.</div></div>'
+              : '<div class="ppl-note">Приглашение уйдёт сразу как заявка «по месту» в ближайшие окна, ответ придёт уведомлением.</div>'),
       ok: 'Пригласить', act: 'cof-do', arg: pid, disabled: full
     });
   });
   D.action('cof-do', el => {
-    const pid = el.dataset.arg, p = person(pid), w = P.slots(pid)[0], pt = coffeePoint(pid);
-    if (!w || coffeeSent(pid) || P.pendingOut() >= P.LIMITS.outPending) { D.closeSheet(); return; }
-    S.meets.push({ id: newMeetId(), kind: 'coffee', who: { type: 'person', id: pid }, day: w.day, start: w.label, dur: 30, space: 'Предметный кофе',
-      place: pt.name, table: null, status: 'pending', source: 'Предметный кофе', greeting: 'Приглашаю на короткий предметный кофе.' });
-    S.invited[pid] = true;
-    D.closeSheet(); D.rerender(); D.toast('Приглашение отправлено: ' + p.name);
+    const pid = el.dataset.arg, p = person(pid);
+    if (coffeeSent(pid)) { D.closeSheet(); return; }
+    const r = F.MEET4.coffee(pid, { zone: coffeeZone(pid), source: 'coffee' });
+    D.closeSheet();
+    if (r && r.ok) {
+      S.invited[pid] = true;
+      D.rerender(); D.toast('Приглашение отправлено: ' + p.name);
+    } else {
+      D.rerender(); D.toast('Не удалось отправить приглашение на кофе');
+    }
   });
 
   /* ================= F7 «QR-визитка» ================= */

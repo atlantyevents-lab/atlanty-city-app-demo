@@ -1,0 +1,49 @@
+/* Пилоты волны 5: баллы, рейтинг активности, мерч-шоп, «Собрать стол». Токены из tokens.css; цели касания 44 px у кнопок, 40 px у чипов. */
+.pts-badge { display: inline-flex; align-items: center; gap: 6px; min-height: 44px; min-width: 44px; padding: 0 12px; border: 1px solid var(--accent-edge); border-radius: 99px;
+  background: transparent; color: var(--accent-text); font: inherit; font-size: 13px; cursor: pointer; }
+.pts-badge b { font-weight: 700; font-size: 15px; color: var(--ink); }
+.pts-body { display: flex; flex-direction: column; gap: 12px; padding: 4px var(--gutter, 16px) 24px; }
+.pts-card { padding: 4px 14px; }
+.pts-bal { display: flex; flex-direction: column; gap: 6px; align-items: flex-start; padding: 16px; border: 1px solid var(--accent-edge); }
+.pts-bal-n { font-family: var(--font-display); font-size: 44px; line-height: 1; color: var(--ink); }
+.pts-bal-l { color: var(--ink-dim); font-size: 14px; }
+.pts-bal .progress { width: 100%; margin-top: 6px; }
+.pts-links { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.pts-links .btn { min-height: 44px; display: inline-flex; align-items: center; justify-content: center; gap: 8px; padding: 0 10px; }
+.pts-kind { align-items: flex-start; gap: 12px; }
+.pts-kind-v { display: flex; flex-direction: column; align-items: flex-end; gap: 2px; min-width: 76px; }
+.pts-kind-v b { color: var(--accent-text); font-size: 17px; }
+.pts-notes { margin: 8px 0; padding-left: 18px; display: flex; flex-direction: column; gap: 6px; color: var(--ink-dim); font-size: 13.5px; line-height: 1.45; }
+.pts-delta { font-size: 16px; min-width: 52px; text-align: right; }
+.pts-delta.pos { color: var(--ink); }
+.pts-delta.neg { color: var(--ink-dim); }
+.pts-legal { color: var(--ink-dim); line-height: 1.45; }
+.pts-end { height: 12px; }
+.pts-rank { gap: 12px; align-items: center; }
+.pts-rank.me { background: var(--surface-2); border-radius: 12px; }
+.pts-pos { width: 28px; text-align: center; font-family: var(--font-display); font-size: 18px; color: var(--ink-dim); flex: none; }
+.pts-rank.me .pts-pos { color: var(--accent-text); }
+.pts-item { display: flex; flex-direction: row; align-items: center; gap: 12px; padding: 14px; }
+.pts-item-ic { width: 44px; height: 44px; flex: none; display: flex; align-items: center; justify-content: center; border: 1px solid var(--line); border-radius: 12px; color: var(--accent-text); }
+.pts-buy { min-height: 44px; min-width: 96px; flex: none; }
+.pts-qr-box { display: flex; justify-content: center; padding: 8px 0 12px; }
+.pts-qr { background: #fff; padding: 8px; border-radius: 12px; }
+.pts-consent { padding: 10px 0; }
+
+/* «Собрать стол» (флаг gather_table) */
+.gt-btn { margin: 10px 0 0; min-height: 44px; }
+.gt-body { display: flex; flex-direction: column; gap: 12px; padding: 4px var(--gutter, 16px) 24px; }
+.gt-card { padding: 4px 14px; }
+.gt-info { padding: 14px; }
+.gt-pills { display: flex; flex-wrap: wrap; gap: 8px; }
+.gt-pills .u4-pill { min-height: 40px; }
+.gt-person { display: flex; align-items: center; gap: 12px; width: 100%; min-height: 56px; text-align: left; background: transparent; border: 0; color: inherit; font: inherit; cursor: pointer; }
+.gt-person[disabled] { opacity: .5; cursor: not-allowed; }
+.gt-person.on { background: var(--surface-2); border-radius: 12px; }
+.gt-ck { width: 24px; height: 24px; flex: none; display: inline-flex; align-items: center; justify-content: center; border: 1px solid var(--line); border-radius: 8px; color: var(--accent-text); }
+.gt-person.on .gt-ck { border-color: var(--accent-edge); }
+.gt-acts { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.gt-acts .btn { min-height: 44px; }
+.gt-member { gap: 12px; align-items: center; }
+.gt-err { margin-top: 4px; }
+.gt-legal { color: var(--ink-dim); line-height: 1.45; }

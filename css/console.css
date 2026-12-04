@@ -206,6 +206,20 @@
 .con-empty { display: flex; gap: 12px; align-items: flex-start; padding: 22px 18px; }
 .con-empty .ic { color: var(--accent-text); flex: none; margin-top: 1px; }
 .con-quote { font-size: 13.5px; line-height: 1.5; padding: 10px 12px; border: 1px solid var(--line); border-radius: 12px; background: var(--surface); overflow-wrap: anywhere; }
+/* очередь ленты (W4-B3): срок ответа, состояние, фильтр источников, фото записи, журнал решений */
+.con-modq th:nth-child(1), .con-modq td:nth-child(1) { width: 142px; }
+.con-modq th:nth-child(2), .con-modq td:nth-child(2) { width: 168px; }
+.con-modq th:nth-child(5), .con-modq td:nth-child(5) { width: 170px; }
+.con-sla { white-space: nowrap; }
+.con-sla.over { color: var(--err); border-color: var(--err); font-weight: 700; }
+.con-state-mine { color: var(--accent-text); border-color: var(--accent-edge); }
+.con-srcrow { margin: 10px 0 0; }
+.con-srcrow .chip { min-height: 40px; }
+.con-photos { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 8px; }
+.con-photos img { width: 96px; height: 64px; object-fit: cover; border-radius: 8px; border: 1px solid var(--line); display: block; }
+.con-tplprev { margin: 0 0 12px; min-height: 36px; line-height: 1.45; color: var(--ink-dim); }
+.con-modlog th, .con-modlog td { vertical-align: top; }
+.stat-tile.warn .num { color: var(--err); }
 
 /* ---- P10 · режимы ИИ ---- */
 .console.con-wide { grid-template-columns: 220px 1fr; }
@@ -234,3 +248,16 @@
 
 .console .chips { flex-wrap: wrap; overflow-x: visible; }
 .mapview { user-select: none; -webkit-user-select: none; }
+
+/* W4-C: плитки метрик P4 (DEV-07), таблицы событий P16 */
+.met-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); gap: 10px; }
+.met-tile { border: 1px solid var(--line); border-radius: 14px; padding: 12px 14px; background: var(--card); display: flex; flex-direction: column; gap: 4px; }
+.met-tile .met-id { font-size: 11.5px; letter-spacing: .04em; color: var(--ink-dim); text-transform: uppercase; }
+.met-tile .met-val { font-family: var(--font-display, inherit); font-size: 26px; line-height: 1.1; color: var(--ink); }
+.met-tile .met-name { font-size: 13px; font-weight: 600; line-height: 1.3; }
+.met-tile .met-src { margin-top: 2px; }
+.met-tile.met-ok { border-color: var(--accent-edge); }
+.met-tile.met-warn .met-val { color: var(--warn); }
+.met-tile.met-bad { border-color: var(--err); }
+.met-tile.met-bad .met-val { color: var(--err); }
+.con-evtbl td, .con-evtbl th { vertical-align: top; }

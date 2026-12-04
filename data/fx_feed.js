@@ -1,181 +1,191 @@
-/* Записи ленты и чаты (FEED_POSTS, CHATS). Каркас F0b, наполнение S6. Расширяет window.FIX (Object.assign). Схемы — design/04_REBUILD_V3.md, часть 5. */
-/* Наполнение F0b: FEED_POSTS (14 записей; S6 добавил fp15 и справочники). Подключается после data/fixtures.js (fx_shared.js при загрузке не нужен).
-   Чаты (CHATS) лежат в fx_shared.js (часть 5.1 спецификации): ch01 привязан к fp12, ch02 — к fp13.
+/* Записи ленты и чаты (FEED_POSTS, CHATS). Волна 4, пакет B1: FEED_POSTS — записи вида Post из qa/v4/LOGIC_API.md
+   (type: important | insight | request | pitch | photo | event | company), их же читает FIX.logic.feed через FIX.S4.feed.
+   CHATS — data/fx_shared.js (часть 5.1): ch01 привязан к fp12, ch02 — к fp13.
 
-   Запись: { id, kind, author: {type, ref}, tags, text, time, ago, link?, locked?, attach?, chatId?, speaker?, subject? }
-     kind: news (locked, скрыть нельзя) · insight · mentor · ad · intro · ask · event · digest.
-     author.type: org (ref — «Атланты Сити») · exhibitor (ref — id экспонента) · person (ref — id человека из PEOPLE).
-     tags: метки карточки. news — «срочно» или «изменение»; ad — «Решения для роста бизнеса»; ask — «#запрос»; event — «#ивент»;
-       у обычного интро тегов нет (D-35: теги #запрос и #ивент только у интро).
-     link: маршрут экрана (C3/<id сессии>, D1, B8, E1, F12/<id компании>, H2/<id экспонента>).
-     time — как в FEED: «ЧЧ:ММ» сегодня (27.02) или «вчера, ЧЧ:ММ»; ago — минут назад от демо-момента 27.02 11:10 (для сортировки).
-     Поля сверх части 5.4 (отмечены в отчёте F0b): ago; speaker (ключ спикера у mentor); subject у ad — company или person
-     (квота постов по пакету: о компании и о человеке); chatId у event.
-     urgent (у news): срочная операционная новость; R1 закрепляет такие записи над лентой, и они остаются на виду при любом фильтре.
-     Дополнения S6: у event — going (участники, отметившие «Иду», без владельца демо) и whenWhere («когда и где» одной строкой,
-     место организует автор: D-34); у ad от партнёра — author.type 'partner' (ref — id партнёра из FIX.PARTNERS), метка «Партнёр» и locked.
-     Справочники раздела: FEED_KINDS (виды, подписи, замки), FEED_PROMPTS (прозрачные примеры-подсказки по видам, D-34),
-     FEED_REASONS (причины жалобы, FR-FEED-09), FEED_LIMIT (длина интро: параметр, значение не задано заказчиком, в демо 400). */
+   Post: { id, type, authorId, authorKind, text, tags, photos, createdAt, state, publishedAt?, saves, responses, reports,
+     seek?, task?, context?, until?, reqState?, pitch?, event?, companyId?, packageId?, pinned?, urgent?, rejectCode?,
+     // служебные поля интерфейса (не участвуют в ранжировании):
+     time ('ЧЧ:ММ' или 'вчера, ЧЧ:ММ'), link?, chatId?, going?[], whenWhere?, attach?, subject?, paid?, title?, returned?, removed?, removedReason? }
+     authorKind: organizer (authorId 'org') · participant (id человека) · company (authorId = id экспонента или партнёра,
+     companyId — тот же id, packageId: expo | expo_plus | premium | partner — квота D-62).
+     tags: до трёх id из словарей TASKS и LABELS (метки сферы); seek/task у request — id словарей SEEK и TASKS;
+     pitch: { who, offer, seekWho, offerKind } — offerKind ∈ seek зрителя, seekWho ∈ give зрителя;
+     event: { start (абсолютные минуты от 25.02), place }; request: until 'DD.MM' | минуты, reqState open|responded|helped|closed;
+     state: published | pending (видна только автору) | hidden | rejected | removed | expired.
+   Справочники: FEED_TYPES (виды для настройки ленты), FEED_PROMPTS (R3, черновик до захода B2), FEED_REASONS, FEED_LIMIT. */
 (function () {
   'use strict';
   var FIX = window.FIX;
   if (!FIX || !FIX.PEOPLE) { throw new Error('fx_feed.js: сначала подключите data/fixtures.js'); }
 
-  var ORG = { type: 'org', ref: 'Атланты Сити' };
-  function org() { return { type: ORG.type, ref: ORG.ref }; }
-  function person(id) { return { type: 'person', ref: id }; }
-  function exh(id) { return { type: 'exhibitor', ref: id }; }
-
-  /* минут назад от 27.02 11:10 по полю time */
-  function agoMin(time) {
-    var m = /^(вчера, )?(\d\d):(\d\d)$/.exec(time);
-    if (!m) { return null; }
-    var mins = Number(m[2]) * 60 + Number(m[3]);
-    var now = 11 * 60 + 10;
-    return m[1] ? now + 24 * 60 - mins : now - mins;
+  var L = function () { return FIX.logic && FIX.logic.time; };
+  /* день 'DD.MM' → индекс от 25.02 (25.02→0 … 28.02→3, дальше март) */
+  function dayIdx(day) {
+    var m = /^(\d\d)\.(\d\d)$/.exec(String(day || ''));
+    if (!m) { return 2; }
+    var d = Number(m[1]), mo = Number(m[2]);
+    if (mo === 2) { return d - 25; }
+    if (mo === 3) { return d + 4; }
+    return 2;
   }
+  function absMin(day, hhmm) { return dayIdx(day) * 1440 + Number(String(hhmm).slice(0, 2)) * 60 + Number(String(hhmm).slice(3, 5)); }
+  var NOW_MIN = absMin('27.02', '11:10');
 
+  function orgPost(o) { return Object.assign({ authorId: 'org', authorKind: 'organizer', tags: [], photos: [], saves: 0, responses: 0, reports: 0, state: 'published' }, o); }
+  function personPost(o) { return Object.assign({ authorKind: 'participant', tags: [], photos: [], saves: 0, responses: 0, reports: 0, state: 'published' }, o); }
+  function companyPost(o) { return Object.assign({ authorKind: 'company', tags: [], photos: [], saves: 0, responses: 0, reports: 0, state: 'published' }, o); }
+
+  /* createdAt — абсолютные минуты от 25.02 00:00 (time4.abs); 27.02 = 2880, «сейчас» демо 11:10 = 3550 */
   var FEED_POSTS = [
-    { id: 'fp01', kind: 'news', author: org(), tags: ['срочно'], time: '09:15', locked: true, urgent: true, link: 'E1',
-      text: 'Срочно: с 18:00 вход на территорию только через главный вход Экспо. Остальные входы закрываются, учитывайте это при переходах между площадками.' },
+    orgPost({ id: 'fp01', type: 'important', title: 'Срочно: изменение входа', pinned: true, urgent: true, link: 'E1',
+      time: '09:15', createdAt: 3435,
+      text: 'Срочно: с 18:00 вход на территорию только через главный вход Экспо. Остальные входы закрываются, учитывайте это при переходах между площадками.' }),
 
-    { id: 'fp02', kind: 'news', author: org(), tags: ['изменение'], time: '10:42', locked: true, urgent: true, link: 'C3/s2707',
-      text: 'Изменение в программе: «Бизнес-разбор: продукт есть, клиентов нет» в 14:00 проходит в зале Соболь, 2-й этаж Экспо. Время начала прежнее.' },
+    orgPost({ id: 'fp02', type: 'important', title: 'Изменение в программе', pinned: true, urgent: true, link: 'C3/s2707',
+      time: '10:42', createdAt: 3522,
+      text: 'Изменение в программе: «Бизнес-разбор: продукт есть, клиентов нет» в 14:00 проходит в зале Соболь, 2-й этаж Экспо. Время начала прежнее.' }),
 
-    { id: 'fp03', kind: 'insight', author: org(), tags: ['маржа', 'логистика'], time: '11:04', link: 'C3/s2702',
-      text: 'Инсайт с сессии «Кейс: маржа в логистике — считаем честно»: считайте маржу по каждой машине и по каждому дню. Средняя цифра по тонне прячет холостые рейсы, где теряются деньги.' },
+    orgPost({ id: 'fp03', type: 'insight', link: 'C3/s2702', tags: ['scale', 'biz'], time: '11:04', createdAt: 3544,
+      text: 'Инсайт с сессии «Кейс: маржа в логистике — считаем честно»: считайте маржу по каждой машине и по каждому дню. Средняя цифра по тонне прячет холостые рейсы, где теряются деньги.' }),
 
-    { id: 'fp04', kind: 'insight', author: org(), tags: ['материал', 'логистика'], time: '10:30', link: 'C3/s2702',
+    orgPost({ id: 'fp04', type: 'insight', link: 'C3/s2702', tags: ['scale'], time: '10:30', createdAt: 3510,
       attach: { kind: 'file', name: 'Расчёт маржи по машине.xlsx', size: '86 КБ' },
-      text: 'Материал к сессии «Кейс: маржа в логистике — считаем честно»: таблица расчёта маржи по машине и по дню. Подставьте свои рейсы и посмотрите, где маржа уходит.' },
+      text: 'Материал к сессии «Кейс: маржа в логистике — считаем честно»: таблица расчёта маржи по машине и по дню. Подставьте свои рейсы и посмотрите, где маржа уходит.' }),
 
-    { id: 'fp05', kind: 'mentor', author: org(), tags: ['Ментор time'], time: '08:40', link: 'D1', speaker: 'kovalev',
-      text: 'Ментор time: сегодня Андрей Ковалёв принимает в Магнолии, окно 15:30, стол 2. Тема встречи: партнёрские каналы продаж. Запись открыта в разделе «Менторские».' },
+    orgPost({ id: 'fp05', type: 'insight', link: 'D1', tags: ['manage', 'biz'], time: '08:40', createdAt: 3400,
+      text: 'Ментор time: сегодня Андрей Ковалёв принимает в Магнолии, окно 15:30, стол 2. Тема встречи: партнёрские каналы продаж. Запись открыта в разделе «Менторские».' }),
 
-    { id: 'fp06', kind: 'ad', author: exh('ex01'), tags: ['Решения для роста бизнеса'], time: '09:40', link: 'H2/ex01', subject: 'company',
-      text: 'ТехноСклад на стенде А-12 разбирает план вашего склада и показывает, какие операции переносятся в WMS первыми. Двенадцать внедрений, средний срок три месяца.' },
+    companyPost({ id: 'fp06', type: 'company', authorId: 'ex01', companyId: 'ex01', packageId: 'premium', subject: 'company', paid: true,
+      link: 'H2/ex01', tags: ['scale', 'ai'], time: '09:40', createdAt: 3460,
+      text: 'ТехноСклад на стенде А-12 разбирает план вашего склада и показывает, какие операции переносятся в WMS первыми. Двенадцать внедрений, средний срок три месяца.' }),
 
-    { id: 'fp07', kind: 'ad', author: exh('ex01'), tags: ['Решения для роста бизнеса'], time: '10:15', link: 'H2/ex01', subject: 'person',
-      text: 'Ольга Рябова, представитель «ТехноСклад», в 15:30 ведёт круглый стол «WMS без боли — с чего начать». Десять мест, приходите со схемой своего склада.' },
+    companyPost({ id: 'fp07', type: 'company', authorId: 'ex01', companyId: 'ex01', packageId: 'premium', subject: 'person', paid: true,
+      link: 'H2/ex01', tags: ['scale'], time: '10:15', createdAt: 3495,
+      text: 'Ольга Рябова, представитель «ТехноСклад», в 15:30 ведёт круглый стол «WMS без боли — с чего начать». Десять мест, приходите со схемой своего склада.' }),
 
-    { id: 'fp08', kind: 'ad', author: exh('ex04'), tags: ['Решения для роста бизнеса'], time: '09:05', link: 'H2/ex04', subject: 'company',
-      text: 'ПотокКлиентов проводит аудит каналов привлечения для производств и сервисных компаний, стенд В-11 в зоне 2. По итогам участник получает план на квартал. У клиентов входящие заявки выросли в три раза.' },
+    companyPost({ id: 'fp08', type: 'company', authorId: 'ex04', companyId: 'ex04', packageId: 'expo_plus', subject: 'company', paid: true,
+      link: 'H2/ex04', tags: ['sales'], time: '09:05', createdAt: 3425,
+      text: 'ПотокКлиентов проводит аудит каналов привлечения для производств и сервисных компаний, стенд В-11 в зоне 2. По итогам участник получает план на квартал. У клиентов входящие заявки выросли в три раза.' }),
 
-    { id: 'fp09', kind: 'intro', author: person('p03'), tags: [], time: 'вчера, 19:20', link: 'F12/co03',
-      text: 'Меня зовут Марина, студия «Кедр» делает сайты и клиентские кабинеты для B2B-компаний. Ищу тех, кто уже автоматизировал клиентский сервис, чтобы сверить подходы за кофе.' },
+    personPost({ id: 'fp09', type: 'insight', authorId: 'p03', link: 'F12/co03', tags: ['launch', 'biz'],
+      time: 'вчера, 19:20', createdAt: 2600,
+      text: 'Меня зовут Марина, студия «Кедр» делает сайты и клиентские кабинеты для B2B-компаний. Ищу тех, кто уже автоматизировал клиентский сервис, чтобы сверить подходы за кофе.' }),
 
-    { id: 'fp10', kind: 'ask', author: person('p05'), tags: ['#запрос'], time: '08:20', link: 'F12/co05',
-      text: 'Ищу партнёра в переработку плодоовощной продукции на юге: нужен цех или инвестор в совместную модель. Расчёт покажу на встрече.' },
+    personPost({ id: 'fp10', type: 'request', authorId: 'p05', seek: 'partners', task: 'launch', until: '28.02', reqState: 'open',
+      time: '08:20', createdAt: 3380,
+      text: 'Ищу партнёра в переработку плодоовощной продукции на юге: нужен цех или инвестор в совместную модель. Расчёт покажу на встрече.' }),
 
-    { id: 'fp11', kind: 'intro', author: person('p12'), tags: [], time: 'вчера, 21:05', link: 'F12/co12',
-      text: 'Михаил, «СтройГрупп». Строим складские и производственные комплексы под ключ. Ищу субподрядчиков по инженерным сетям и перевозчиков стройматериалов в регионы.' },
+    personPost({ id: 'fp11', type: 'insight', authorId: 'p12', link: 'F12/co12', tags: ['scale', 'partners'],
+      time: 'вчера, 21:05', createdAt: 2705,
+      text: 'Михаил, «СтройГрупп». Строим складские и производственные комплексы под ключ. Ищу субподрядчиков по инженерным сетям и перевозчиков стройматериалов в регионы.' }),
 
-    { id: 'fp12', kind: 'event', author: person('p13'), tags: ['#ивент'], time: '08:50', chatId: 'ch01',
+    personPost({ id: 'fp12', type: 'event', authorId: 'p13', chatId: 'ch01',
+      event: { start: absMin('27.02', '18:15'), place: 'холл Эдельвейса, у кофе-точки' },
       whenWhere: '27.02 · 18:15 · холл Эдельвейса, у кофе-точки', going: ['p11', 'p07', 'p16', 'p17', 'p04'],
-      text: 'Собираю за одним столом тех, кто думает о франшизе или ищет поставщиков для общепита. 27.02 в 18:15, холл Эдельвейса у кофе-точки, двенадцать мест. Чат встречи уже открыт.' },
+      tags: ['partners', 'fun'], time: '08:50', createdAt: 3410,
+      text: 'Собираю за одним столом тех, кто думает о франшизе или ищет поставщиков для общепита. 27.02 в 18:15, холл Эдельвейса у кофе-точки, двенадцать мест. Чат встречи уже открыт.' }),
 
-    { id: 'fp13', kind: 'event', author: person('p02'), tags: ['#ивент'], time: 'вчера, 22:10', chatId: 'ch02',
+    personPost({ id: 'fp13', type: 'event', authorId: 'p02', chatId: 'ch02',
+      event: { start: absMin('28.02', '10:45'), place: 'лобби основного отеля' },
       whenWhere: '28.02 · 10:45 · лобби основного отеля', going: ['p18', 'p14', 'p01', 'p08', 'p05'],
-      text: 'Хочу собрать закупщиков и поставщиков упаковки и логистики на кофе: 28.02 в 10:45, лобби основного отеля, десять мест. Приходите с вопросами и образцами. Чат встречи открыт.' },
+      tags: ['partners', 'biz'], time: 'вчера, 22:10', createdAt: 2770,
+      text: 'Хочу собрать закупщиков и поставщиков упаковки и логистики на кофе: 28.02 в 10:45, лобби основного отеля, десять мест. Приходите с вопросами и образцами. Чат встречи открыт.' }),
 
-    { id: 'fp14', kind: 'digest', author: org(), tags: ['дайджест'], time: '08:00', link: 'B8',
-      text: 'Дайджест дня, 27 февраля. В вашем пути кейс про маржу в логистике в 10:00, гостиная в Магнолии в 11:35 и встреча на стенде «ТехноСклад» в 14:00. Вечером нетворкинг у Конгресс-центра в 19:00.' }
+    /* питч на партнёрство: offerKind ∈ «Ищу» зрителя, seekWho ∈ «Могу дать» зрителя (feed.relevance → pitchMatch) */
+    personPost({ id: 'fp14', type: 'pitch', authorId: 'p18',
+      pitch: { who: '«АгроТрейд»', offer: 'Доставку сборных грузов по югу и на Кавказ', seekWho: 'clients', offerKind: 'suppliers' },
+      tags: ['partners', 'scale'], time: '10:05', createdAt: 3485,
+      text: '«АгроТрейд»: возим сборные грузы по югу и на Кавказ, склад в Краснодаре. Ищем производственные компании, которым нужна регулярная логистика без своего автопарка.' }),
+
+    /* фото с площадки: запись-заметка участника (тип photo), до 4 снимков */
+    personPost({ id: 'fp15', type: 'photo', authorId: 'p11',
+      photos: [{ name: 'Стенд «ТехноСклад», утро' }, { name: 'Холл Эдельвейса, 18:15' }],
+      tags: ['fun'], time: 'вчера, 21:40', createdAt: absMin('26.02', '21:40'),
+      text: 'Вчерашний нетворкинг у кофе-точки: стол собрался полный, разговоры про франшизу и поставщиков.' }),
+
+    /* записи компаний: пакеты и квоты D-62 (Экспо 0, Экспо+ 1, Премиум 2, партнёры 1) */
+    companyPost({ id: 'fp16', type: 'company', authorId: 'k5', companyId: 'k5', packageId: 'partner',
+      link: 'K2/k5', tags: ['biz'], time: '09:50', createdAt: 3470,
+      text: 'Партнёр фестиваля «Логистика Юг» считает маршрут перевозки на месте и держит штаб помощи на площадке. Если нужно отправить оборудование или образцы домой, подойдите в штаб и расскажите, что везём.' })
   ];
 
-  /* fp15: пост партнёра фестиваля (метка «Партнёр», скрыть нельзя: D-35, FR-FEED-03). Партнёр — запись FIX.PARTNERS (k5). */
-  FEED_POSTS.push(
-    { id: 'fp15', kind: 'ad', author: { type: 'partner', ref: 'k5' }, tags: ['Партнёр'], time: '09:50', locked: true, link: 'K2/k5',
-      text: 'Партнёр фестиваля «Логистика Юг» считает маршрут перевозки на месте и держит штаб помощи на площадке. Если нужно отправить оборудование или образцы домой, подойдите в штаб и расскажите, что везём.' }
-  );
+  /* Запросы «Могу помочь» (DEV_05 3.5): записи типа request — единый источник; FEED_REQUESTS ниже —
+     живое представление над FIX.S4.feed.posts (path.help читает Post как есть). */
+  var REQUESTS = [
+    { id: 'hr01', authorId: 'p12', seek: 'partners', task: 'scale',
+      text: 'Ищу партнёра по складской логистике на юге: нужны DryHubs и транспортники, которые возят сборные грузы.',
+      until: '28.02', createdAt: 3450, time: '09:30' },
+    { id: 'hr02', authorId: 'p19', seek: 'market', task: 'new_markets',
+      text: 'Выходит на рынок Казахстана: нужен кто-то с опытом сертификации и первых клиентов там.',
+      until: '28.02', createdAt: 3465, time: '09:45' },
+    { id: 'hr03', authorId: 'p21', task: 'partners',
+      text: 'Строю сеть упаковочных производств: ищу технолога упаковки и партнёра по сырью.',
+      until: '27.02', createdAt: 3440, time: '09:20' },
+    { id: 'hr04', authorId: 'p02', seek: 'partners',
+      text: 'Ищу партнёра по оптовым поставкам стройматериалов для региональных объектов.',
+      until: '26.02', createdAt: 3400, time: '08:40' },
+    { id: 'hr05', authorId: 'me', seek: 'partners', task: 'scale',
+      text: 'Собственный запрос: ищу партнёров по логистике (не должен показываться самому себе).',
+      until: '28.02', createdAt: 3445, time: '09:25' },
+    { id: 'hr06', authorId: 'p24', task: 'cut_costs',
+      text: 'Ищу бухгалтера на аутсорс для ИП на УСН: закрытие года и зарплатный проект.',
+      until: '28.02', createdAt: 3475, time: '09:55' }
+  ];
+  REQUESTS.forEach(function (r) {
+    FEED_POSTS.push(personPost({ id: r.id, type: 'request', authorId: r.authorId, seek: r.seek, task: r.task,
+      until: r.until, reqState: 'open', text: r.text, createdAt: r.createdAt, time: r.time }));
+  });
 
-  FEED_POSTS.forEach(function (p) { p.ago = agoMin(p.time); });
-
-  /* Виды записей: одно имя вида в чипе, настройке и карточке (label = short); замки (locked: скрыть нельзя, D-35).
-     У постов партнёров (author.type 'partner', locked) вид тот же, 'ad': в настройке они вынесены отдельной строкой с замком. */
-  var FEED_KINDS = [
-    { id: 'news', label: 'Новости', short: 'Новости', desc: 'Срочные сообщения и изменения программы', locked: true },
-    { id: 'insight', label: 'Инсайты', short: 'Инсайты', desc: 'Выводы сессий, файлы и ссылки' },
-    { id: 'mentor', label: 'Ментор time', short: 'Ментор time', desc: 'Анонсы менторских окон' },
-    { id: 'ad', label: 'Экспоненты', short: 'Экспоненты', desc: 'Реклама экспонентов с пометкой «Реклама · Экспонент»' },
-    { id: 'intro', label: 'Интро', short: 'Интро', desc: 'Участники рассказывают о себе и своём деле' },
-    { id: 'ask', label: '#запрос', short: '#запрос', desc: 'Интро, где человек ищет партнёра, решение или совет' },
-    { id: 'event', label: '#ивент', short: '#ивент', desc: 'Приглашения за стол и в чат встречи' },
-    { id: 'digest', label: 'Дайджест', short: 'Дайджест', desc: 'Сводка в 08:00 и 19:00' }
+  /* Виды записей для настройки ленты (R2): «Важное» организаторов скрыть нельзя (одна строка, без замка — D-72, RW-FEED-02) */
+  var FEED_TYPES = [
+    { id: 'insight', label: 'Инсайты', desc: 'Выводы сессий, материалы и заметки участников' },
+    { id: 'request', label: 'Запросы', desc: 'Участники ищут партнёров, решения и совет' },
+    { id: 'pitch', label: 'Питчи', desc: 'Предложения в ответ на запросы зрителя' },
+    { id: 'photo', label: 'Фото', desc: 'Снимки с площадки и со встреч' },
+    { id: 'event', label: 'События', desc: 'Приглашения за стол и в чат встречи' },
+    { id: 'company', label: 'Компании', desc: 'Записи компаний-участников фестиваля' },
+    { id: 'important', label: 'Важное', desc: 'Важные сообщения организаторов', locked: true }
   ];
 
-  /* Прозрачные примеры-подсказки в поле записи (D-34); набор по видам правится в админке */
+  /* Прозрачные примеры-подсказки в поле записи (D-34) по типам Post (форма — заход B2); старые ключи оставлены для совместимости */
   var FEED_PROMPTS = {
+    insight: 'Вывод с сессии «Кейс: маржа в логистике»: считайте маржу по каждой машине и дню — средняя по тонне прячет холостые рейсы.',
+    request: 'Ищу партнёра по доставке на юге: нужен перевозчик с рейсами между складами. Расскажу о задаче на встрече.',
+    pitch: '«АгроТрейд»: возим сборные грузы по югу и на Кавказ, склад в Краснодаре. Ищем производства, которым нужна регулярная логистика.',
+    photo: 'Вчерашний нетворкинг у кофе-точки: стол собрался полный, разговоры про франшизу и поставщиков.',
+    event: 'Собираю за одним столом тех, кто думает о франшизе или ищет поставщиков для общепита. Приходите с вопросами.',
     intro: 'Меня зовут ' + FIX.ME.first + ', «' + FIX.ME.company + '». Запускаем региональные склады под ключ. Ищу тех, кто выходит в новые регионы, чтобы сверить опыт за кофе.',
     ask: 'Ищу партнёра по доставке на юге: нужен перевозчик с рейсами между складами. Расскажу о задаче на встрече.',
-    event: 'Собираю за одним столом тех, кто открывает склады в регионах. Обсудим площадки, поставщиков и людей. Приходите с вопросами.',
     eventWhen: '28.02 · 10:45 · лобби основного отеля'
   };
 
   /* Причины жалобы на запись, сообщение и участника (FR-FEED-09, FR-CHAT-05) */
   var FEED_REASONS = ['Реклама', 'Оскорбление', 'Спам', 'Другое'];
 
-  /* Лимит длины интро: параметр, значение заказчик не задал (FR-FEED-05); в демо 400 знаков */
+  /* Лимит длины записи: параметр (feed.max_chars по видам в params); в демо 400 знаков */
   var FEED_LIMIT = { intro: 400, minIntro: 20 };
 
-  /* ================= журнал жалоб и модерация: стабильный контракт для S8 (P9 «Модерация») =================
-     Ленту и чаты ведёт R.js (S6); консоль читает и решает ТОЛЬКО через функции ниже, поля внутри не правит.
+  /* ================= журнал жалоб и модерация: контракт для консоли (P9, заход B3) =================
+     Ленту и чаты ведёт R.js. Записи ленты (жалобы на записи, первые записи, фото, автофильтр, записи компаний) ведёт
+     FIX.logic.moderation над FIX.S4.feed; консоль читает их через FIX.feedModRows() и решает через FIX.feedModerate().
+     Чаты, сообщения и участники чатов остаются в контракте ниже.
 
-     FIX.FEED_REPORTS — журнал жалоб участника демо, массив
-       { id: 'rp01', kind: 'post' | 'chat' | 'message' | 'person', ref, reason, time, by: 'me', chatId?, msg?, person?, resolved? }
-       ref: post — id записи (fpNN); chat — id чата (chNN); message — 'chNN:индекс' (индекс в chat.messages); person — id человека.
-       chatId (у message и person), msg (индекс), person (id) — для удобства; resolved — действие решения ('approve'|'return'|'delete').
-       reason — одна из FEED_REASONS. time — «ЧЧ:ММ» демо-часов (11:11, 11:12, … после 11:10). Записывает FIX.feedReport({kind, ref, reason, ...}).
+     FIX.FEED_REPORTS — журнал жалоб участника демо на чаты, сообщения и участников (пишет FIX.feedReport):
+       { id: 'rp01', kind: 'chat' | 'message' | 'person', ref, reason, time, by: 'me', chatId?, msg?, person?, resolved? }
 
-     FIX.feedModItems() — очередь модерации (только то, что ждёт решения), массив
-       { id, kind: 'intro' | 'chat' | 'complaint', area: 'feed' | 'chat', ref, author: {type, ref, name}, text, time, reasons: [], status: 'pending', ... }
-       intro — запись участника с review=true (первое интро до публикации): ref — id записи; postKind — intro | ask | event; tags.
-       chat — чат встречи с pending=true и draft=false (запись уже опубликована, чат ждёт одобрения): ref — id чата.
-       complaint — жалобы на одну цель, сгруппированные: target ('post'|'chat'|'message'|'person'), ref (как в FEED_REPORTS),
-         count (число жалоб), reasons (уникальные причины), chatId (у chat, message, person), msg (индекс), postId (у post).
-       area: feed — главный модератор и дежурный (интро, жалобы на записи), chat — группа админов чатов (чаты, жалобы в чатах).
-       id стабильный: 'intro:<id записи>', 'chat:<id чата>', 'complaint:<target>:<ref>'.
-
-     FIX.feedModDecide(id, action, reason) — action: 'approve' | 'return' | 'delete'; возвращает запись журнала
-       { id: 'ml01', itemId, kind, ref, action, reason, time } (она же в FIX.FEED_MOD_LOG) или null, если элемента нет в очереди.
-       intro:   approve — review=false, запись видна всем; чат записи pending=false (опубликован);
-                return — review=false, post.returned=<причина>: автор видит «возвращена: причина», другим запись скрыта;
-                delete — review=false, post.removed=true: запись скрыта, автору уведомление; чат записи закрыт.
-       chat:    approve — pending=false (чат открыт); return — chat.returned=<причина> (остаётся на проверке); delete — chat.closed=<причина>.
-       complaint: approve — жалоба отклонена (цель остаётся); return — post: post.returned; message: message.hidden=<причина>;
-                person: chat.muted += id; chat: chat.warned=<причина>; delete — post.removed=true; message.removed=true;
-                person: chat.blocked += id; chat: chat.closed=<причина>. Жалобы цели получают resolved=<action>.
-       Если автор — владелец демо (ref 'me'), в FIX.FEED_NOTICES добавляется уведомление { id, to: 'me', kind, ref, text, time, seen: false };
-       R1 показывает его баннером. Каждое решение дописывается в FIX.FEED_MOD_LOG.
-
-     ---- ПУБЛИЧНЫЙ КОНТРАКТ ДЛЯ S8 (P9): единый реестр очереди ленты и чатов ----
-     FIX.MODERATION_QUEUE_FEED(opts?) — массив записей, которые ждут решения модератора (собирается на лету из трёх источников:
-       записи участника FEED_POSTS с mine и review, жалобы участника D.st('R').reports (они же FIX.FEED_REPORTS) и чаты CHATS с pending):
-       { kind: 'intro' | 'report' | 'chat', id, text, author: {type, ref, name}, ts: 'ЧЧ:ММ', status: 'pending', area: 'feed' | 'chat', ...подробности }
-       kind 'intro'  — запись участника на проверке; id = id записи (fp16…); подробности: postKind (intro|ask|event), tags.
-       kind 'report' — жалобы на одну цель одним элементом; id = '<цель>:<ссылка>' ('post:fp11', 'chat:ch01', 'message:ch01:3', 'person:p05');
-                       подробности: target, ref, count (число жалоб), reasons (уникальные причины), postId | chatId | msg.
-       kind 'chat'   — чат встречи, который уже можно открыть участникам, но он ждёт одобрения (pending и запись опубликована); id = id чата (ch04…).
-       area: 'feed' — главный модератор и дежурный, 'chat' — группа админов чатов (в P9 фильтруйте по роли).
-       opts.all === true добавляет уже решённые записи со status 'approved' | 'rejected' (поля action, reason, ts — время решения).
-     FIX.moderationResolve(kind, id, action, reason?) — закрывает запись очереди; action:
-       'approve' — содержимое остаётся или публикуется (запись видна всем, чат открыт, жалоба отклонена);
-       'reject'  — мягкое отклонение: запись или чат возвращаются автору с причиной (то же, что 'return'), на жалобу — сообщение скрыто, участник
-                   лишён права писать, чат получает предупреждение;
-       'return' и 'delete' — точные варианты решения (delete — запись скрыта и удалена, чат закрыт, участник заблокирован).
-       Возвращает запись журнала { id, itemId, kind, ref, action, reason, time, status, text, author } либо null, если записи нет в очереди.
-       Побочные действия (видимость записи и чата у участника, уведомление автору в FIX.FEED_NOTICES, R1 показывает баннером) выполняет само решение.
-     Пример для P9:
-       FIX.MODERATION_QUEUE_FEED().filter(function (q) { return q.area === 'feed' && q.kind === 'intro'; })
-         .forEach(function (q) { rows.push(q.ts + ' ' + q.author.name + ': ' + q.text); });
-       FIX.moderationResolve('intro', q.id, 'approve');                    // одобрить
-       FIX.moderationResolve('report', 'post:fp11', 'reject', 'Реклама');  // жалоба обоснована: запись возвращена автору */
+     FIX.feedModItems() — очередь чатов: чаты с pending и сгруппированные жалобы FEED_REPORTS как kind 'complaint'.
+     FIX.feedModDecide(id, action, reason) — approve | return | delete; решение пишется в FIX.FEED_MOD_LOG.
+     FIX.MODERATION_QUEUE_FEED(opts?) / FIX.moderationResolve(kind, id, action, reason) — реестр чатов для P9 (контракт S8).
+     FIX.feedReportPost(postId, причина) — жалоба на запись (moderation.report); FIX.feedModRows(opts?) — строки очереди с sla;
+     FIX.feedModerate(действие, itemId, { by, code?, durationMin?, note? }) — take | release | approve | reject | hide | warn | mute;
+     FIX.feedSeed(st) — начальная очередь демо. */
   var FEED_REPORTS = [];
   var FEED_MOD_LOG = [];
   var FEED_NOTICES = [];
   var feedClock = 0;
 
   function pad2(n) { return (n < 10 ? '0' : '') + n; }
-  /* демо-часы: каждый вызов — следующая минута после 11:10 (сообщения, жалобы, решения) */
+  /* демо-часы чатов и журнала: каждая минута после 11:10 */
   function feedNow() { feedClock++; var m = 11 * 60 + 10 + feedClock; return pad2(Math.floor(m / 60)) + ':' + pad2(m % 60); }
   function byId(list, id) { for (var i = 0; i < list.length; i++) { if (list[i].id === id) { return list[i]; } } return undefined; }
   function nextId(list, prefix) {
@@ -188,17 +198,35 @@
     var pe = FIX.person && FIX.person(ref);
     return pe ? pe.name : String(ref);
   }
+  /* имя автора записи для очереди модерации */
   function authorOfPost(p) {
-    var a = p.author || {}, name = a.ref;
-    if (a.type === 'person') { name = personName(a.ref); }
-    else if (a.type === 'exhibitor') { var ex = FIX.exhibitor && FIX.exhibitor(a.ref); name = ex ? ex.name : a.ref; }
-    else if (a.type === 'partner') { var pt = (FIX.PARTNERS || []).filter(function (x) { return x.id === a.ref; })[0]; name = pt ? pt.name : a.ref; }
-    return { type: a.type, ref: a.ref, name: name };
+    if (!p) { return { type: 'person', ref: '', name: '' }; }
+    var k = p.authorKind || 'participant';
+    if (k === 'organizer') { return { type: 'org', ref: 'Атланты Сити', name: 'Атланты Сити' }; }
+    if (k === 'company') {
+      var ex = FIX.exhibitor && FIX.exhibitor(p.authorId);
+      var pt = (FIX.PARTNERS || []).filter(function (x) { return x.id === p.authorId; })[0];
+      return { type: 'company', ref: p.authorId, name: ex ? ex.name : (pt ? pt.name : p.authorId) };
+    }
+    return { type: 'person', ref: p.authorId, name: personName(p.authorId) };
   }
+  /* все записи: состояние FIX.S4.feed — источник истины (туда же попадают записи, созданные в приложении) */
+  function allPosts() {
+    if (FIX.S4 && FIX.S4.feed && Array.isArray(FIX.S4.feed.posts) && FIX.S4.feed.posts.length) { return FIX.S4.feed.posts; }
+    return FEED_POSTS;
+  }
+  function feedPost(id) { return byId(allPosts(), id) || byId(FEED_POSTS, id); }
   function chatOfPostId(pid) {
     var chats = FIX.CHATS || [];
     for (var i = 0; i < chats.length; i++) { if (chats[i].postId === pid) { return chats[i]; } }
     return undefined;
+  }
+  function setState(post, state, code) {
+    if (FIX.S4 && FIX.S4.feed && FIX.logic && FIX.logic.feed) {
+      try { FIX.logic.feed.setPostState(FIX.S4.feed, post.id, state, L() ? L().now() : NOW_MIN, code); return; } catch (e) { /* ниже — прямое присваивание */ }
+    }
+    post.state = state;
+    if (code) { post.rejectCode = code; }
   }
 
   function feedReport(r) {
@@ -211,7 +239,7 @@
   function complaintGroups() {
     var groups = [], idx = {};
     FEED_REPORTS.forEach(function (r) {
-      if (r.resolved) { return; }
+      if (r.resolved || r.kind === 'post') { return; }       // жалобы на записи ведёт moderation.js (очередь FIX.S4.feed.modQueue)
       var key = r.kind + ':' + r.ref;
       if (!idx[key]) { idx[key] = { target: r.kind, ref: r.ref, reports: [] }; groups.push(idx[key]); }
       idx[key].reports.push(r);
@@ -221,11 +249,6 @@
 
   function feedModItems() {
     var out = [];
-    FEED_POSTS.forEach(function (p) {
-      if (!p.review || p.removed) { return; }
-      out.push({ id: 'intro:' + p.id, kind: 'intro', area: 'feed', ref: p.id, postKind: p.kind, tags: (p.tags || []).slice(),
-        author: authorOfPost(p), text: p.text, time: p.time, reasons: [], status: 'pending' });
-    });
     (FIX.CHATS || []).forEach(function (c) {
       if (c.kind !== 'meetup' || !c.pending || c.draft || c.closed || c.returned) { return; }
       out.push({ id: 'chat:' + c.id, kind: 'chat', area: 'chat', ref: c.id,
@@ -236,11 +259,8 @@
       var last = g.reports[g.reports.length - 1], reasons = [];
       g.reports.forEach(function (r) { if (reasons.indexOf(r.reason) < 0) { reasons.push(r.reason); } });
       var it = { id: 'complaint:' + g.target + ':' + g.ref, kind: 'complaint', target: g.target, ref: g.ref, count: g.reports.length,
-        reasons: reasons, time: last.time, status: 'pending', area: g.target === 'post' ? 'feed' : 'chat' };
-      if (g.target === 'post') {
-        var p = byId(FEED_POSTS, g.ref);
-        it.postId = g.ref; it.author = p ? authorOfPost(p) : { type: 'person', ref: '', name: g.ref }; it.text = p ? p.text : '';
-      } else if (g.target === 'chat') {
+        reasons: reasons, time: last.time, status: 'pending', area: 'chat' };
+      if (g.target === 'chat') {
         var c = byId(FIX.CHATS || [], g.ref);
         it.chatId = g.ref; it.author = { type: 'person', ref: c ? c.owner : '', name: c ? personName(c.owner) : g.ref }; it.text = c ? c.title : '';
       } else if (g.target === 'message') {
@@ -269,24 +289,8 @@
     for (var i = 0; i < items.length; i++) { if (items[i].id === id) { it = items[i]; break; } }
     if (!it) { return null; }
     var why = reason || '';
-    var post, ch, ct;
-    if (it.kind === 'intro') {
-      post = byId(FEED_POSTS, it.ref); ch = chatOfPostId(it.ref);
-      post.review = false;
-      if (action === 'approve') {
-        post.modState = 'approved'; if (ch) { ch.pending = false; ch.draft = false; }
-      } else if (action === 'return') {
-        post.modState = 'returned'; post.returned = why || 'нужны правки';
-      } else {
-        post.modState = 'removed'; post.removed = true; post.removedReason = why || 'нарушение правил ленты';
-        if (ch) { ch.pending = false; ch.closed = 'запись удалена модератором'; }
-      }
-      if (post.author && post.author.ref === 'me') {
-        feedNotice(action, post.id, action === 'approve' ? 'Модератор одобрил вашу запись: она видна участникам.'
-          : action === 'return' ? 'Модератор вернул вашу запись. Причина: ' + post.returned + '.'
-          : 'Модератор удалил вашу запись. Причина: ' + post.removedReason + '.');
-      }
-    } else if (it.kind === 'chat') {
+    var ch, ct;
+    if (it.kind === 'chat') {
       ch = byId(FIX.CHATS || [], it.ref);
       if (action === 'approve') { ch.pending = false; ch.draft = false; delete ch.returned; }
       else if (action === 'return') { ch.returned = why || 'нужны правки'; }
@@ -298,14 +302,7 @@
       }
     } else {
       ct = it.target;
-      if (ct === 'post') {
-        post = byId(FEED_POSTS, it.ref);
-        if (post && action === 'return') { post.returned = why || 'нужны правки'; post.modState = 'returned'; }
-        if (post && action === 'delete') { post.removed = true; post.removedReason = why || 'нарушение правил ленты'; post.modState = 'removed'; }
-        if (post && action !== 'approve' && post.author && post.author.ref === 'me') {
-          feedNotice(action, post.id, action === 'return' ? 'Модератор вернул вашу запись. Причина: ' + post.returned + '.' : 'Модератор удалил вашу запись. Причина: ' + post.removedReason + '.');
-        }
-      } else if (ct === 'chat') {
+      if (ct === 'chat') {
         ch = byId(FIX.CHATS || [], it.ref);
         if (ch && action === 'return') { ch.warned = why || 'напоминание о правилах'; }
         if (ch && action === 'delete') { ch.closed = why || 'нарушение правил чатов'; ch.pending = false; }
@@ -328,16 +325,14 @@
     return log;
   }
 
-  /* ---- единый реестр для консоли (контракт S8, описание в шапке раздела) ---- */
+  /* ---- единый реестр для консоли (контракт S8) ---- */
   function queueEntry(it) {
     var rep = it.kind === 'complaint';
     var e = { kind: rep ? 'report' : it.kind, id: rep ? it.target + ':' + it.ref : it.ref, text: it.text, author: it.author,
       ts: it.time, status: 'pending', area: it.area };
     if (rep) {
       e.target = it.target; e.ref = it.ref; e.count = it.count; e.reasons = it.reasons;
-      ['postId', 'chatId', 'msg'].forEach(function (k) { if (it[k] !== undefined) { e[k] = it[k]; } });
-    } else if (it.kind === 'intro') {
-      e.postKind = it.postKind; e.tags = it.tags;
+      ['chatId', 'msg'].forEach(function (k) { if (it[k] !== undefined) { e[k] = it[k]; } });
     }
     return e;
   }
@@ -355,64 +350,155 @@
   }
   function moderationResolve(kind, id, action, reason) {
     var act = action === 'reject' ? 'return' : action;
-    var itemId = kind === 'report' ? 'complaint:' + id : kind === 'intro' || kind === 'chat' ? kind + ':' + id : '';
+    var itemId = kind === 'report' ? 'complaint:' + id : kind === 'chat' ? kind + ':' + id : '';
     if (!itemId) { return null; }
     return feedModDecide(itemId, act, reason);
   }
 
-  /* Публикация записи модератором (контракт для консоли P9): «Одобрить» по очереди экспонентов и интро
-     создаёт видимую участникам запись в FEED_POSTS. item: {kind:'ad'|'intro'|'ask'|'event', author:{type,ref},
-     subject?, tags?, text, link?, paid?}. Возвращает созданный пост. */
-  function feedPublish(item) {
-    var p = { id: nextId(FEED_POSTS, 'fp'), kind: item.kind || 'intro',
-      author: item.author, tags: (item.tags || []).slice(), text: item.text,
-      time: feedNow(), ago: 0, link: item.link || null };
-    if (item.subject) { p.subject = item.subject; }
-    if (item.paid) { p.paid = true; }
-    if (item.speaker) { p.speaker = item.speaker; }
-    if (item.chatId) { p.chatId = item.chatId; }
-    p.ago = agoMin(p.time);
-    FEED_POSTS.unshift(p);
-    return p;
-  }
-  /* Снятие записи модератором после публикации (жалоба подтверждена, решение «удалить»). */
-  function feedRemove(pid, reason) {
-    var p = byId(FEED_POSTS, pid);
-    if (!p) { return null; }
-    p.removed = true; p.removedReason = reason || 'нарушение правил ленты';
-    if (p.author && p.author.type === 'person' && p.author.ref === 'me') {
-      feedNotice('delete', p.id, 'Модератор удалил вашу запись. Причина: ' + p.removedReason + '.');
-    }
-    return p;
+  /* ================= W4-B3: модерация записей на FIX.logic.moderation над FIX.S4.feed =================
+     Очередь, срок ответа, «взять в работу», решения и журнал ведёт moderation.js; здесь — тонкая связка с интерфейсом:
+     жалоба участника (feedReportPost), решение с последствиями для чата записи и уведомлением автору (feedModerate),
+     начальная очередь демо (feedSeed). Чаты, сообщения и участники чатов остаются в контракте FEED_REPORTS/FEED_MOD_LOG. */
+  var REASON_CODE = { 'Реклама': 'ad_like', 'Оскорбление': 'rude', 'Спам': 'spam', 'Другое': 'other' };
+  function modState() { return FIX.S4 && FIX.S4.feed; }
+  function modLogic() { return FIX.logic && FIX.logic.moderation; }
+  function feedTrack(ae) { if (ae && ae.name && FIX.track) { try { FIX.track(ae.name, ae.props); } catch (e) { /* событие не критично */ } } }
+
+  /* Жалоба участника на запись: moderation.report (приоритет 1); запись у заявителя скрывается внутри модуля, если её можно скрыть. */
+  function feedReportPost(postId, reasonText) {
+    var st = modState(), lg = modLogic();
+    if (!st || !lg) { return { ok: false, code: 'no_state' }; }
+    var r = lg.report(st, { targetKind: 'post', targetId: postId, reporterId: 'me', reason: REASON_CODE[reasonText] || 'other', now: feedNowAbs() });
+    if (r.ok) { feedTrack(r.ae); }
+    return r;
   }
 
-  /* Запросы «Могу помочь» (DEV_05 3.5, W3-B): тип request с seek/task для path.help.
-     seek ∈ give зрителя или task ∈ expertise зрителя; until — 'DD.MM' (до конца дня) или число абсолютных минут. */
-  var FEED_REQUESTS = [
-    { id: 'hr01', type: 'request', authorId: 'p12', seek: 'partners', task: 'scale',
-      text: 'Ищу партнёра по складской логистике на юге: нужны DryHubs и транспортники, которые возят сборные грузы.',
-      until: '28.02', createdAt: 2600, state: 'published' },
-    { id: 'hr02', type: 'request', authorId: 'p19', seek: 'market', task: 'new_markets',
-      text: 'Выходит на рынок Казахстана: нужен кто-то с опытом сертификации и первых клиентов там.',
-      until: '28.02', createdAt: 2700, state: 'published' },
-    { id: 'hr03', type: 'request', authorId: 'p21', task: 'partners',
-      text: 'Строю сеть упаковочных производств: ищу технолога упаковки и партнёра по сырью.',
-      until: '27.02', createdAt: 2500, state: 'published' },
-    { id: 'hr04', type: 'request', authorId: 'p02', seek: 'partners',
-      text: 'Ищу партнёра по оптовым поставкам стройматериалов для региональных объектов.',
-      until: '26.02', createdAt: 2400, state: 'published' },
-    { id: 'hr05', type: 'request', authorId: 'me', seek: 'partners', task: 'scale',
-      text: 'Собственный запрос: ищу партнёров по логистике (не должен показываться самому себе).',
-      until: '28.02', createdAt: 2650, state: 'published' },
-    { id: 'hr06', type: 'request', authorId: 'p24', task: 'finance',
-      text: 'Ищу бухгалтера на аутсорс для ИП на УСН: закрытие года и зарплатный проект.',
-      until: '28.02', createdAt: 2750, state: 'published' }
-  ];
+  /* Строки очереди модерации по записям (жалобы, первые записи, фото, автофильтр, записи компаний): moderation.queue с sla. */
+  function feedModRows(opts) {
+    var st = modState(), lg = modLogic();
+    if (!st || !lg) { return []; }
+    return lg.queue(st, feedNowAbs(), Object.assign({ all: true }, opts || {})).filter(function (r) { return r.targetKind === 'post'; });
+  }
+
+  /* Что нужно сделать после решения: чат записи открывается при публикации и закрывается при скрытии, автору демо уходит уведомление. */
+  function afterModeration(res) {
+    var post = res.post, n = res.notice;
+    feedTrack(res.ae);
+    if (post && post.authorId === 'me' && n) { feedNotice(res.log.action === 'approve' ? 'approve' : res.log.action, post.id, n.text); }
+    var ch = post ? chatOfPostId(post.id) : null;
+    if (ch && post) {
+      if (post.state === 'published') { ch.pending = false; ch.draft = false; delete ch.returned; }
+      else if (post.state === 'hidden' || post.state === 'removed') { ch.pending = false; ch.closed = 'запись скрыта модератором'; }
+    }
+  }
+
+  /* Единая точка действий модератора из консоли: take | release | approve | reject | hide | warn | mute. */
+  function feedModerate(action, itemId, opts) {
+    var st = modState(), lg = modLogic();
+    if (!st || !lg) { return { ok: false, code: 'no_state' }; }
+    opts = Object.assign({}, opts, { now: feedNowAbs() });
+    if (action === 'take') { return lg.take(st, itemId, opts); }
+    if (action === 'release') { return lg.release(st, itemId, opts); }
+    var res = lg.decide(st, itemId, action, opts);
+    if (res.ok) { afterModeration(res); }
+    return res;
+  }
+
+  /* Начальная очередь демо (27.02, 11:10): записи создаёт feed.create, жалобы — moderation.report; время создания смещено назад,
+     чтобы часть элементов была в сроке, а часть просрочена (moderation.sla_min = 15). Владелец демо — новый автор: пример hr05 из данных
+     не считается ни одобренной записью, ни записью за сутки, поэтому его первая запись из R3 и A13 проходит премодерацию (RW-FEED-07),
+     а три записи в сутки (feed.posts_per_day) он публикует сам. */
+  function feedSeed(st) {
+    var lg = FIX.logic;
+    if (!st || !lg || !lg.feed || !lg.moderation || !lg.time) { return; }
+    var now = lg.time.now();
+    function mk(ago, draft, author, extra) {
+      var r = lg.feed.create(st, draft, author, now - ago);
+      if (!r.ok) { return null; }
+      var p = r.post;
+      p.time = lg.time.parse(p.createdAt).time;
+      if (extra) { Object.keys(extra).forEach(function (k) { p[k] = extra[k]; }); }
+      return p;
+    }
+    var comp = function (id, pack) { return { id: id, kind: 'company', companyId: id, packageId: pack }; };
+    mk(41, { type: 'company', text: 'КлиентПоток разбирает воронку B2B-продаж на стенде Б-04: приносите свои цифры по этапам, и мы покажем, где теряются заявки. Разбор занимает 20 минут, запись у стенда.' },
+      comp('ex02', 'premium'), { subject: 'company', paid: true, link: 'H2/ex02' });
+    mk(27, { type: 'company', text: 'Павел Нестеров, руководитель внедрений «ИнтеллектОпс», в 16:30 показывает на стенде А-20, как автоматизировать приём заявок без найма людей. Принесите описание своего процесса, разберём его на месте.' },
+      comp('ex06', 'premium'), { subject: 'person', paid: true, link: 'H2/ex06' });
+    mk(3, { type: 'company', text: 'Логистик Про считает доставку по вашему маршруту на стенде Б-09 в Зоне 1: приносите адреса и объёмы, расчёт готов за 15 минут. По итогам вы получите сравнение трёх вариантов.' },
+      comp('ex11', 'expo_plus'), { subject: 'company', paid: true, link: 'H2/ex11' });
+    mk(14, { type: 'request', seek: 'tech', until: '28.02', task: 'sales',
+      text: 'Ищу CRM для записи детей и учёта абонементов: двенадцать филиалов детского центра. Хочу сверить опыт с теми, кто уже внедрял такую систему.' },
+      { id: 'p07', kind: 'participant' });
+    mk(4, { type: 'request', seek: 'partners', until: '28.02', task: 'partners',
+      text: 'Ищу агротех-проекты для инвестиций и пилот на полях юга: готов дать площадку и данные по дронам. Подробности расскажу на встрече.' },
+      { id: 'p10', kind: 'participant' });
+    mk(11, { type: 'photo', photos: [{ id: 'f02', mb: 0.02 }], text: 'Утренний кофе у площадки: кому интересно обсудить онлайн-запись клиентов, подходите к столу у входа.' },
+      { id: 'p09', kind: 'participant' });
+    mk(9, { type: 'insight', text: 'Личный опыт: после диагноза пересобрал режим работы и делегировал операционку. Делюсь выводами с сессии про управление собой.' },
+      { id: 'p03', kind: 'participant' });
+    var rep = function (ago, target, who, code) { lg.moderation.report(st, { targetKind: 'post', targetId: target, reporterId: who, reason: code, now: now - ago }); };
+    rep(22, 'fp11', 'p03', 'ad_like');
+    rep(18, 'fp11', 'p05', 'ad_like');
+    rep(6, 'fp08', 'p13', 'other');
+    if (st.authors && st.authors.me) { st.authors.me.published = 0; st.authors.me.byDay = {}; }
+  }
+
+  /* FEED_REQUESTS — живое представление запросов ленты для «Могу помочь» (B1): запросы типа request
+     из состояния FIX.S4.feed. Свойство-геттер: sync.js и старый код читают его как массив. */
+  function feedRequests() {
+    return allPosts().filter(function (p) { return p.type === 'request'; });
+  }
+
+  /* ---- W4-B2: форма записи R3, фото, «Мои записи» ----
+     Фото ленты: 8 встроенных нейтральных изображений demo/assets/feed/f01…f08.webp
+     (скрипт qa/v4/tools/make_feed_images.py; без людей и внешних адресов, ~2 КБ каждое).
+     Выбор из них или «Без фото»; до feed.photos_max (4); лимит размера и геоданные проверяет
+     feed.validate по полям mb/bytes (встроенные снимки заведомо меньше feed.photo_max_mb). */
+  var FEED_PHOTOS = [];
+  for (var fi = 1; fi <= 8; fi++) {
+    var fid = 'f' + (fi < 10 ? '0' : '') + fi;
+    FEED_PHOTOS.push({ id: fid, src: 'assets/feed/' + fid + '.webp', name: 'Снимок с площадки ' + fi });
+  }
+
+  function feedNowAbs() { return L() ? L().now() : NOW_MIN; }
+
+  /* Проверка черновика через FIX.logic.feed.validate над FIX.S4.feed — экран не дублирует правила.
+     author: { id, kind: 'participant'|'company'|'organizer', companyId?, packageId? }. */
+  function feedValidate(draft, author) {
+    var st = FIX.S4 && FIX.S4.feed, lg = FIX.logic && FIX.logic.feed;
+    if (!st || !lg) { return { ok: false, code: 'no_state' }; }
+    try { return lg.validate(st, draft, author || { id: 'me', kind: 'participant' }, feedNowAbs()); }
+    catch (e) { return { ok: false, code: 'validation_failed' }; }
+  }
+
+  /* Создание записи через feed.create: состояние, суточный счётчик, очередь модерации — в FIX.S4.feed;
+     запись зеркалируется в FEED_POSTS (персистентность и F.post). Возвращает результат create. */
+  function feedCreatePost(draft, author, opts) {
+    var st = FIX.S4 && FIX.S4.feed, lg = FIX.logic && FIX.logic.feed;
+    if (!st || !lg) { return { ok: false, code: 'no_state' }; }
+    var r;
+    try { r = lg.create(st, draft, author || { id: 'me', kind: 'participant' }, feedNowAbs(), opts); }
+    catch (e) { return { ok: false, code: 'validation_failed' }; }
+    if (!r.ok) { return r; }
+    var p = r.post;
+    p.time = feedNow();
+    if (!byId(FEED_POSTS, p.id)) { FEED_POSTS.unshift(p); }
+    if (r.ae && FIX.track) { try { FIX.track(r.ae.name, r.ae.props); } catch (e) { /* событие не критично */ } }
+    return r;
+  }
+
+  /* «Мои записи»: все записи автора в любом состоянии (на проверке, опубликована, возвращена, закрыта),
+     новые сверху — для списка в R1 и карточки R4. */
+  function feedMyPosts(authorId) {
+    return allPosts().filter(function (p) { return p.authorId === (authorId || 'me'); })
+      .sort(function (a, b) { return (b.createdAt || 0) - (a.createdAt || 0); });
+  }
 
   Object.assign(window.FIX, {
     FEED_POSTS: FEED_POSTS,
-    FEED_REQUESTS: FEED_REQUESTS,
-    FEED_KINDS: FEED_KINDS,
+    FEED_TYPES: FEED_TYPES,
+    FEED_KINDS: FEED_TYPES,          // прежнее имя: экраны настройки читают его до перевода на FEED_TYPES
     FEED_PROMPTS: FEED_PROMPTS,
     FEED_REASONS: FEED_REASONS,
     FEED_LIMIT: FEED_LIMIT,
@@ -420,16 +506,25 @@
     FEED_MOD_LOG: FEED_MOD_LOG,
     FEED_NOTICES: FEED_NOTICES,
     feedNow: feedNow,
+    feedPost: feedPost,
+    feedRequests: feedRequests,
     feedReport: feedReport,
     feedModItems: feedModItems,
     feedModDecide: feedModDecide,
     MODERATION_QUEUE_FEED: moderationQueue,
     moderationResolve: moderationResolve,
-    feedPublish: feedPublish,
-    feedRemove: feedRemove,
-    post: function (id) {
-      for (var i = 0; i < FEED_POSTS.length; i++) { if (FEED_POSTS[i].id === id) { return FEED_POSTS[i]; } }
-      return undefined;
-    }
+    feedReportPost: feedReportPost,
+    feedModRows: feedModRows,
+    feedModerate: feedModerate,
+    feedSeed: feedSeed,
+    FEED_PHOTOS: FEED_PHOTOS,
+    feedValidate: feedValidate,
+    feedCreatePost: feedCreatePost,
+    feedMyPosts: feedMyPosts,
+    post: feedPost
+  });
+  /* FEED_REQUESTS — getter: всегда свежая выборка из состояния ленты; запись игнорируется (синхронизация не ломает) */
+  Object.defineProperty(window.FIX, 'FEED_REQUESTS', {
+    get: feedRequests, set: function () {}, configurable: true, enumerable: true
   });
 })();

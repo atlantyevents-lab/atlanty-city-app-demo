@@ -2450,6 +2450,16 @@
     obs.observe(fr, { childList: true });
   }
 
+  /* RW-PROF-09, D-76: подсказка «Уточните масштаб» при расхождении с открытыми данными (без плашек «проверено»; диапазон и оценку не показываем) */
+  function scaleHint12() {
+    const od = F.openDataHint ? F.openDataHint('me') : { mismatch: false };
+    if (!od.mismatch) return '';
+    return '<div class="card onb-next accent-edge" data-scale-hint><div class="onb-ex-h">Уточните масштаб</div>' +
+      '<div class="onb-step-d">Открытые данные по ИНН расходятся с вашим диапазоном выручки на ' + od.gap + ' ' + D.plural(od.gap, ['диапазон', 'диапазона', 'диапазонов']) +
+      '. Проверьте выбор: от него зависит, в какой «Круг» вы попадаете. Диапазон остаётся у вас.</div>' +
+      '<button class="btn btn-secondary" data-go="L7">Открыть профиль</button></div>';
+  }
+
   D.register('A12', {
     tab: null,
     meta: {
@@ -2523,7 +2533,7 @@
         '<div>' + minTag + '</div>' +
         '<div class="cap" data-fill>Заполненность профиля по полям: <b>' + fill.pct + '%</b>, столько же в кабинете</div>' +
         (!minOk && n < total ? '<button class="onb-lnk" data-go="' + STEP_SCREEN[rs] + '"><span>Пройти анкету</span></button>' : '') + '</div>' +
-        nextCard + rc +
+        nextCard + rc + scaleHint12() +
         (rest.length ? '<div class="sec-title">Ещё не выполнено · ' + rest.length + '</div><div class="card onb-steps">' + rest.map(row).join('') + '</div>' : '') +
         (done.length ? '<div class="sec-title">Выполнено · ' + done.length + '</div><div class="card onb-steps">' + done.map(row).join('') + '</div>' : '') +
         '<button class="onb-lnk" data-act="a12-demo"><span>Для показа: подставить данные демо-участника</span></button>' +
@@ -2809,16 +2819,13 @@
   D.action('a13-pub', () => {
     const s = s13();
     if (s.published) { D.closeSheet(); return; }
-    /* запись попадает в ленту по контракту R3 (FIX.FEED_POSTS, mine, review): дальше её ведёт раздел «Лента» */
-    if (F.FEED_POSTS && F.post) {
-      let n = 16; while (F.post('fp' + n)) n++;
-      s.postId = 'fp' + n;
-      F.FEED_POSTS.unshift({ id: s.postId, kind: 'intro', author: { type: 'person', ref: 'me' }, tags: [], text: s.text.trim(),
-        time: (F.NOW || {}).time || '11:10', ago: 0, mine: true, review: true, link: 'F12/co00' });
-    }
+    /* запись создаёт feed.create над FIX.S4.feed (первая запись автора — премодерация, элемент очереди P9): дальше её ведёт раздел «Лента» */
+    const cr = F.feedCreatePost ? F.feedCreatePost({ type: 'insight', text: s.text.trim() }, { id: 'me', kind: 'participant' }) : { ok: false };
+    if (!cr.ok) { D.closeSheet(); s.pubErr = true; D.toast('Запись не прошла проверку ленты: уберите контакты и ссылки'); rr(); return; }
+    s.postId = cr.post.id;
     s.published = true; s.progress = true; s.base = s.text; s12().last = 8;
     D.closeSheet();
-    D.toast('Интро ушло на проверку модератору');
+    D.toast(cr.queue ? 'Интро ушло на проверку модератору' : 'Интро опубликовано в ленте');
     rr();
     const sc = document.querySelector('.scr-host .scr'); if (sc) sc.scrollTop = 0;
   });

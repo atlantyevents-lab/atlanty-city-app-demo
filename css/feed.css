@@ -269,3 +269,57 @@ button.fd-file:hover, .fd-ref:hover { border-color: var(--accent-edge); }
 .fd-ctt { color: var(--ink); font-weight: 700; overflow-wrap: anywhere; }
 .fd-wrap { overflow-wrap: anywhere; }
 .fd-pend.off { cursor: default; }
+
+/* ---------- «Почему вы это видите» (лист R1/R4, feed.why) ---------- */
+.fd-whylist { display: flex; flex-direction: column; gap: 8px; margin: 12px 0 4px; }
+.fd-why-i { display: flex; align-items: flex-start; gap: 8px; font-size: 14px; line-height: 1.45; color: var(--ink); }
+.fd-why-i .ic { width: 16px; height: 16px; flex: none; margin-top: 2px; color: var(--accent-text); }
+
+/* ---------- R3 (B2): поля вида, теги, выбор фото ---------- */
+.fd-grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.fd-grid2 .field { min-width: 0; }
+.fd-tagbox { display: flex; flex-wrap: wrap; gap: 8px; }
+.fd-tag { min-height: 40px; }
+.fd-tag.on { border-color: var(--accent-solid); background: var(--surface-2); color: var(--accent-text); }
+.fd-photosel { display: flex; flex-direction: column; gap: 8px; }
+.fd-thumbrow { display: flex; flex-wrap: wrap; gap: 8px; }
+.fd-thumb {
+  width: 64px; height: 64px; padding: 0; overflow: hidden; border: 2px solid var(--line); border-radius: 12px;
+  background: var(--surface-2); cursor: pointer;
+}
+.fd-thumb img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.fd-thumb.on { border-color: var(--accent-solid); }
+.fd-thumb.on::after { content: ''; }
+.fd-photosel .fd-fline { align-items: flex-start; }
+.fd-photosel .fd-fline .cap { flex: 1; min-width: 0; }
+.fd-photo-img { width: 100%; aspect-ratio: 4 / 3; object-fit: cover; border-radius: 10px; display: block; }
+.fd-photo-t { display: block; margin-top: 4px; }
+
+/* ---------- R1 (B2): «Мои записи» ---------- */
+.fd-mybox { padding: 0; overflow: hidden; }
+.fd-myrow {
+  display: flex; align-items: center; gap: 12px; width: 100%; min-height: 56px; padding: 10px 16px;
+  text-align: left; color: var(--ink); border-bottom: 1px solid var(--line);
+}
+.fd-myrow:last-child { border-bottom: 0; }
+.fd-myrow:hover .fd-my-t b { color: var(--accent-text); }
+.fd-my-ic {
+  flex: none; width: 36px; height: 36px; border-radius: 10px; display: grid; place-items: center;
+  background: var(--surface-2); border: 1px solid var(--line); color: var(--ink-dim);
+}
+.fd-my-ic .ic { width: 18px; height: 18px; }
+.fd-my-ic.warn { color: var(--warn, #b7791f); border-color: var(--warn, #b7791f); }
+.fd-my-ic.ok { color: var(--accent-text); border-color: var(--accent-edge); }
+.fd-my-t { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+.fd-my-t b { font-size: 13.5px; font-weight: 600; line-height: 1.35; overflow-wrap: anywhere; }
+.fd-my-t .cap { font-size: 12px; }
+.fd-myrow > .ic { width: 16px; height: 16px; flex: none; color: var(--ink-dim); }
+
+/* ---------- R4 (B2): состояние своего запроса ---------- */
+.fd-reqstate { display: flex; align-items: flex-start; gap: 8px; font-size: 14px; line-height: 1.4; color: var(--ink); }
+.fd-reqstate .ic { width: 18px; height: 18px; flex: none; margin-top: 1px; color: var(--accent-text); }
+.fd-reqtxt { min-width: 0; }
+.fd-reqwho { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px; }
+.fd-reqwho .fd-plink { display: inline-flex; align-items: center; gap: 8px; min-height: 44px; padding: 4px 12px 4px 4px; border: 1px solid var(--line); border-radius: 999px; }
+.fd-reqwho .fd-plink:hover { border-color: var(--accent-edge); }
+.fd-reqwho .fd-name { font-size: 13px; font-weight: 600; }

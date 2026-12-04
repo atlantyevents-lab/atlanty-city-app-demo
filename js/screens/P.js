@@ -12,7 +12,7 @@
     ['P4', 'Дашборд', 'layers'], ['P5', 'Параметры', 'cog'], ['P6', 'Программа', 'program'], ['P7', 'Оценки', 'star'],
     ['P8', 'План-факт путей', 'chart'], ['P9', 'Модерация', 'inbox'], ['P10', 'ИИ и бюджет', 'sparkle'],
     ['P11', 'Словари', 'list'], ['P12', 'Снимок панели', 'file'], ['P13', 'Обращения', 'inbox'],
-    ['P14', 'База знаний', 'list'], ['P15', 'Флаги функций', 'cog']
+    ['P14', 'База знаний', 'list'], ['P15', 'Флаги функций', 'cog'], ['P16', 'События (демо)', 'list'], ['P17', 'Пилоты', 'star']
   ];
   /* экраны площадки в рамке телефона: сканеры допуска и зала */
   const NAV_FIELD = [['O1', 'Допуск гостей', 'qr'], ['O5', 'Сканер зала', 'scan']];
@@ -391,7 +391,10 @@
         '<div class="funnel-row"><div class="fr-label">' + esc(f.label) + '</div>' +
         '<div class="fr-bar"><i style="width:' + f.pct + '%"></i></div>' +
         '<div class="fr-val">' + f.pct + '%</div></div>').join('');
-      const m = C.meetings, mMax = m.requests;
+      /* воронка встреч — из FIX.logic.meet (FIX.MEET4.funnel) когда состояние готово, иначе фикстура */
+      const fn4 = (F.MEET4 && F.S4 && F.S4.meet) ? F.MEET4.funnel() : null;
+      const fm = fn4 ? { requests: fn4.sent, confirmed: fn4.accepted, held: fn4.held, noShow: fn4.noshow } : C.meetings;
+      const m = fm, mMax = Math.max(1, m.requests);
       const funnel = [['Заявки', m.requests], ['Подтверждено', m.confirmed], ['Состоялось', m.held], ['Неявки', m.noShow]].map(([l, v]) =>
         '<div class="funnel-row"><div class="fr-label">' + l + '</div>' +
         '<div class="fr-bar"><i style="width:' + Math.round(v / mMax * 100) + '%;background:' + (l === 'Неявки' ? 'var(--err)' : 'var(--accent-solid)') + '"></i></div>' +
@@ -410,11 +413,11 @@
 
       /* «Требует внимания»: очереди и отклонения со ссылками на экраны решений */
       const attn = [];
-      const pendMod = (F.MOD_QUEUE || []).filter(x => x.status === 'pending').length;
+      const pendMod = modPendingCount();
       if (pendMod) attn.push({ n: pendMod, txt: 'записей ждут решения модератора', go: 'P9', lbl: 'Открыть модерацию' });
       const newAcc = (F.ACC_QUEUE || []).filter(a => !((D.st('P2').dec) || {})[a.id]).length;
       if (newAcc) attn.push({ n: newAcc, txt: 'новых заявок на аккредитацию', go: 'P2', lbl: 'Открыть аккредитацию' });
-      if (C.meetings.noShow) attn.push({ n: C.meetings.noShow, txt: 'неявок на встречах за день', go: 'P1', lbl: 'Табло встреч' });
+      if (fm.noShow) attn.push({ n: fm.noShow, txt: 'неявок на встречах за день', go: 'P1', lbl: 'Табло встреч' });
       const attnPanel = attn.length
         ? '<div class="acc-panel" style="border-color:var(--warn)"><div class="con-ph"><div class="cap" style="color:var(--warn);font-weight:700">Требует внимания</div></div>' +
           attn.map(a => '<button class="con-lnk" style="width:100%;justify-content:space-between" data-go="' + a.go + '">' +
@@ -424,8 +427,8 @@
       const main = '<div class="stat-tiles four" style="margin-bottom:16px">' +
         '<div class="stat-tile"><span class="num">' + DSH.activations.done.toLocaleString('ru') + '</span><span class="lbl">активаций · из ' + DSH.activations.total.toLocaleString('ru') + '</span></div>' +
         '<div class="stat-tile"><span class="num">' + actPct + '%</span><span class="lbl">билетов активировано</span></div>' +
-        '<div class="stat-tile"><span class="num">' + C.meetings.held + '</span><span class="lbl">встреч состоялось · из ' + C.meetings.requests + ' заявок</span></div>' +
-        '<div class="stat-tile"><span class="num">' + C.meetings.noShow + '</span><span class="lbl">неявок</span></div></div>' +
+        '<div class="stat-tile"><span class="num">' + fm.held + '</span><span class="lbl">встреч состоялось · из ' + fm.requests + ' заявок</span></div>' +
+        '<div class="stat-tile"><span class="num">' + fm.noShow + '</span><span class="lbl">неявок</span></div></div>' +
         attnPanel +
         '<div class="sec-title" style="margin-top:16px">Загрузка залов · вход и выход</div>' + hallLoadHtml() +
         '<div class="con-grid2" style="margin-top:16px">' + pfPanel + onbPanel + '</div>' +
@@ -435,7 +438,7 @@
         '<div class="con-grid2" style="margin-top:16px">' +
         '<div class="acc-panel"><div class="cap" style="margin-bottom:8px">Заполняемость залов по записи</div>' + fill + '</div>' +
         '<div class="acc-panel"><div class="cap" style="margin-bottom:8px">Воронка встреч</div>' + funnel + '</div></div>' +
-        '<div class="acc-panel" style="margin-top:14px"><div class="cap" style="margin-bottom:8px">Оценки сессий</div>' + ratings + '</div>';
+        '<div class="acc-panel" style="margin-top:14px"><div class="cap" style="margin-bottom:8px">Оценки сессий</div>' + ratings + '</div>' + metricsPanel();
 
       /* «Больше всего людей» — по числу человек (opsInside), а не по доле вместимости */
       const hallPeople = F.HALL_IDS.map(id => ({ id: id, n: F.opsInside(id), p: pctOf(F.opsInside(id), F.hall(id).cap) }));
@@ -521,7 +524,7 @@
         (p.id === 'n03' ? aiLimRow : '')).join('');
       const unset = F.PARAMS_V3.filter(p => p.status === 'unset').length;
 
-      const jump = [['p5-new', 'Новые модули'], ['p5-vol', 'Волонтёры залов'], ['p5-b2b', 'Зона B2B'], ['p5-flags', 'Флаги'], ['p5-old', 'Параметры из ТЗ']]
+      const jump = [['p5-new', 'Новые модули'], ['p5-vol', 'Волонтёры залов'], ['p5-b2b', 'Зона B2B'], ['p5-w4', 'Правила волны 4'], ['p5-codex', 'Кодекс и согласия'], ['p5-flags', 'Флаги'], ['p5-old', 'Параметры из ТЗ']]
         .map(j => '<button class="chip" data-act="p5-jump" data-arg="' + j[0] + '">' + j[1] + '</button>').join('');
 
       const hallRows = F.HALL_IDS.map(h =>
@@ -558,7 +561,7 @@
         '<div class="acc-panel" style="padding:4px 14px"><table class="c-table con-ptbl"><thead><tr><th>Параметр</th><th>Значение</th><th>Статус</th><th></th></tr></thead><tbody>' + rows + '</tbody></table></div>' +
         '<div class="sec-title" id="p5-vol">Волонтёры залов по сменам</div>' + vol +
         '<div class="sec-title" id="p5-b2b">Нетворкинг-зона B2B</div>' + zone +
-        w3Block() +
+        w3Block() + w4Block() + clockBlock() + codexBlock() +
         '<div class="sec-title" id="p5-flags">Флаги функций</div>' + flags +
         '<div class="sec-title" id="p5-old">Параметры и лимиты из ТЗ, раздел 4</div>' +
         '<div class="acc-panel" style="padding:8px 14px;overflow-x:auto"><table class="c-table"><thead><tr><th>Параметр</th><th>Значение</th><th>Меняет</th></tr></thead><tbody>' + old + '</tbody></table></div>';
@@ -699,7 +702,7 @@
   });
   /* демо-переключатель версии кодекса: pending=следующая минорная → PS.codexPending()=true
      у принявших старую (RW-LEG-01); после принятия pending становится действующей версией */
-  D.action('p5-codexver', () => {
+  const codexToggle = () => {
     const cx = F.CODEX_V4;
     if (!cx) { return; }
     const was = !!cx.pending;
@@ -711,7 +714,9 @@
     audit('Администратор', 'Демо: версия кодекса участника', 'проверка повторного принятия (RW-LEG-01)', was ? cx.pending || cx.version : cx.version, was ? cx.version : cx.pending);
     rerender();
     D.toast(was ? 'Действующая версия кодекса: ' + cx.version : 'Подставлена версия кодекса ' + cx.pending + ' — у принявших ' + cx.version + ' появится лист повторного принятия', 3600);
-  });
+  };
+  D.action('p5-codexver', codexToggle);
+  D.action('p5-codexreq', codexToggle);
 
   /* ---------- P6 Синхронизация программы ---------- */
   D.register('P6', {
@@ -877,21 +882,28 @@
   D.action('p8-by', el => { D.st('P8').by = el.dataset.arg; rerender(); });
   D.action('p8-demo-hidden', () => { const s = D.st('P8'); s.day = '25.02'; s.by = 'type'; rerender(); });
 
-  /* ---------- P9 Модерация: лента, интро, чаты ---------- */
-  /* Очередь постов экспонентов, первых интро автора и жалоб; роли «главный модератор», «дежурный», «группа админов чатов» (D-33, D-54).
-     Действия меняют очередь и журнал аудита и подтверждаются в листе (FR-ADM-07, FR-FEED-10, FR-CHAT-06, AC-ADM-05). */
+  /* ---------- P9 Модерация: лента (FIX.logic.moderation над FIX.S4.feed) и чаты ---------- */
+  /* Лента: очередь «жалобы, первые записи, фото, автофильтр, записи компаний» по приоритету DEV-05 6.5 с индикатором срока ответа
+     (moderation.sla_min), «Взять в работу» и «Вернуть в очередь» (take, release), решения approve | reject | hide | warn | mute с кодом
+     из шаблонов отказов, журнал решений. Чаты встреч: жалобы на сообщения, участников и чаты, новые чаты до одобрения (D-33, D-54);
+     роль «группа админов чатов» ленту не видит. Все действия подтверждаются в листе и пишутся в журнал аудита (FR-ADM-07, AC-ADM-05). */
   const MOD_AREA = { chief: 'feed', duty: 'feed', chats: 'chat' };
   const MOD_WHO = { chief: 'Главный модератор', duty: 'Дежурный', chats: 'Группа админов чатов' };
-  const MOD_KIND = { ad: 'Пост экспонента', intro: 'Интро', complaint: 'Жалоба на запись', 'chat-msg': 'Жалоба на сообщение', 'chat-user': 'Жалоба на участника',
-    'chat-room': 'Жалоба на чат', 'chat-new': 'Чат встречи' };
-  const FEED_TABS = [['ad', 'Посты экспонентов'], ['intro', 'Интро'], ['complaint', 'Жалобы'], ['done', 'Решено']];
+  const MOD_BY = { chief: 'chief', duty: 'duty' };
+  const MOD_NAME = { chief: 'Главный модератор', duty: 'Дежурный', manager: 'Менеджер Экспо' };
+  const FEED_TABS = [['queue', 'Очередь'], ['done', 'Решено']];
+  const FEED_SRC = [['all', 'Все'], ['report', 'Жалобы'], ['first_post', 'Первые записи'], ['photo', 'Фото'], ['autofilter', 'Автофильтр'], ['company_pre', 'Компании']];
+  const POST_TYPE = { important: 'Важное', insight: 'Инсайт', request: 'Запрос', pitch: 'Питч', photo: 'Фото', event: 'Событие', company: 'Запись компании' };
+  const POST_STATE = { pending: 'на проверке', published: 'опубликована', rejected: 'возвращена автору', hidden: 'скрыта', removed: 'снята с публикации', expired: 'срок истёк' };
+  const ACT_LOG = { take: 'Взял в работу', release: 'Вернул в очередь', approve: 'Одобрил', reject: 'Отклонил', hide: 'Скрыл', warn: 'Предупредил автора', mute: 'Запретил писать на время' };
+  const MUTE_OPTS = [[30, '30 минут'], [120, '2 часа'], [1440, '1 сутки']];
   const CHAT_TABS = [['chat-msg', 'Сообщения'], ['chat-user', 'Участники'], ['chat-room', 'Чаты встреч'], ['done', 'Решено']];
   /* какие виды записей попадают во вкладку: «Чаты встреч» — жалобы на чат целиком и новые чаты, ждущие одобрения */
-  const TAB_KINDS = { ad: ['ad'], intro: ['intro'], complaint: ['complaint'], 'chat-msg': ['chat-msg'], 'chat-user': ['chat-user'], 'chat-room': ['chat-room', 'chat-new'] };
+  const TAB_KINDS = { 'chat-msg': ['chat-msg'], 'chat-user': ['chat-user'], 'chat-room': ['chat-room', 'chat-new'] };
+  const MOD_KIND = { 'chat-msg': 'Жалоба на сообщение', 'chat-user': 'Жалоба на участника', 'chat-room': 'Жалоба на чат', 'chat-new': 'Чат встречи' };
   const MOD_ACT = {
     ok: { label: 'Одобрить', past: 'Одобрено', needReason: false },
     ret: { label: 'Вернуть с причиной', past: 'Возвращено с причиной', needReason: true },
-    del: { label: 'Удалить с уведомлением автору', past: 'Удалено с уведомлением автору', needReason: true, danger: true },
     hide: { label: 'Скрыть сообщение', past: 'Скрыто сообщение', needReason: true },
     rm: { label: 'Удалить сообщение', past: 'Удалено сообщение', needReason: true, danger: true },
     mute: { label: 'Запретить писать на время', past: 'Запрещено писать на время', needReason: true },
@@ -901,58 +913,115 @@
     dismiss: { label: 'Оставить без действий', past: 'Жалоба отклонена', needReason: false }
   };
   const MOD_ACTS_BY_KIND = {
-    ad: ['ok', 'ret', 'del'], intro: ['ok', 'ret', 'del'], complaint: ['ok', 'ret', 'del'],
     'chat-msg': ['hide', 'rm', 'close', 'dismiss'], 'chat-user': ['mute', 'block', 'close', 'dismiss'],
     'chat-room': ['warn', 'close', 'dismiss'], 'chat-new': ['ok', 'ret', 'close']
   };
-  /* Действия P9 → действие контракта S6 FIX.moderationResolve (approve | reject | delete). Мягкие действия (вернуть, скрыть, запретить писать,
+  /* Действия P9 для чатов → действие контракта FIX.moderationResolve (approve | reject | delete). Мягкие (вернуть, скрыть, запретить писать,
      предупредить) — 'reject'; жёсткие (удалить, заблокировать, закрыть чат) — 'delete'; одобрить и «оставить без действий» — 'approve'. */
-  const FEED_ACT = { ok: 'approve', dismiss: 'approve', ret: 'reject', hide: 'reject', mute: 'reject', warn: 'reject', del: 'delete', rm: 'delete', block: 'delete', close: 'delete' };
-  /* подпись решения для записей чатов (в Решено): вид × действие контракта */
+  const FEED_ACT = { ok: 'approve', dismiss: 'approve', ret: 'reject', hide: 'reject', mute: 'reject', warn: 'reject', rm: 'delete', block: 'delete', close: 'delete' };
+  /* подпись решения для чатов (в Решено): вид × действие контракта */
   const FEED_DONE = {
     'chat-msg': { approve: 'Жалоба отклонена', return: 'Скрыто сообщение', delete: 'Удалено сообщение' },
     'chat-user': { approve: 'Жалоба отклонена', return: 'Запрещено писать на время', delete: 'Заблокирован участник в чате' },
     'chat-room': { approve: 'Жалоба отклонена', return: 'Чат предупреждён', delete: 'Закрыт чат' },
     'chat-new': { approve: 'Чат одобрен', return: 'Чат возвращён автору', delete: 'Закрыт чат' }
   };
-  const lbl = (a, it, k) => k === 'ok' && it && it.kind === 'complaint' ? 'Оставить запись' : a.label;
   const tMin = t => { const m = /(\d\d):(\d\d)/.exec(String(t || '')); return m ? (+m[1]) * 60 + (+m[2]) : -1; };
+  const clock = abs => F.logic.time.parse(abs).time;
+  const modTpl = () => (F.logic && F.logic.moderation ? F.logic.moderation.TEMPLATES : {});
+  const tplTitle = code => (modTpl()[code] || {}).title || code || '—';
 
-  /* Запись очереди ленты и чатов (FIX.MODERATION_QUEUE_FEED, контракт S6) → запись P9. Прежняя очередь F.MOD_QUEUE остаётся как есть. */
+  /* ----- лента: строки очереди moderation.queue и подписи ----- */
+  const srcMatch = (r, s) => s === 'all' || (s === 'report' ? (r.source === 'report' || r.source === 'person_report')
+    : s === 'photo' ? (r.reasons || []).indexOf('photo') >= 0 : r.source === s);
+  const isOpenRow = r => r.state !== 'resolved';
+  function feedRowsAll() { return F.feedModRows ? F.feedModRows() : []; }
+  function feedListFor(st) {
+    const all = feedRowsAll();
+    if (st.tab === 'done') return all.filter(r => !isOpenRow(r)).reverse();
+    return all.filter(r => isOpenRow(r) && srcMatch(r, st.src || 'all'));
+  }
+  function slaBadge(r) {
+    if (!isOpenRow(r)) return '';
+    const s = r.sla;
+    return s.overdue ? '<span class="pill-count con-sla over">просрочено на ' + s.overdueMin + ' мин</span>'
+      : '<span class="pill-count con-sla">осталось ' + s.minutesLeft + ' мин</span>';
+  }
+  function whoRow(r) {
+    const t = r.target || {};
+    if (t.authorKind === 'company') {
+      const ex = F.exhibitor(t.authorId), pt = (F.PARTNERS || []).filter(x => x.id === t.authorId)[0];
+      return { name: ex ? ex.name : pt ? pt.name : t.authorId, sub: ex ? 'экспонент' : 'партнёр', go: ex ? 'H2/' + t.authorId : pt ? 'K2/' + t.authorId : null };
+    }
+    if (t.authorKind === 'organizer') return { name: 'Атланты Сити', sub: 'организатор фестиваля', go: null };
+    return modWho(t.authorId, 'person');
+  }
+  function stateLabel(r) {
+    if (r.state === 'in_review') return 'в работе: ' + (MOD_NAME[r.assignedTo] || r.assignedTo || '—');
+    if (r.state === 'resolved') return decisionLabel(r);
+    return 'свободно';
+  }
+  /* что решение сделало с записью (DEV-05 6.5, таблица решений) */
+  function decisionLabel(r) {
+    const d = r.decision || {}, rep = r.source === 'report' || r.source === 'person_report';
+    return ({
+      approve: rep ? 'Жалоба отклонена, запись остаётся' : 'Опубликовано',
+      reject: rep ? 'Снято с публикации' : 'Отклонено, возвращено автору',
+      hide: 'Скрыто',
+      warn: rep ? 'Автору предупреждение, запись остаётся' : 'Опубликовано, автор предупреждён',
+      mute: 'Автору запрещено писать на время'
+    })[d.action] || 'Решено';
+  }
+  function feedDecisions(r) {
+    const rep = r.source === 'report' || r.source === 'person_report';
+    return [
+      { act: 'approve', label: rep ? 'Отклонить жалобу' : 'Опубликовать', code: false },
+      { act: 'reject', label: rep ? 'Снять с публикации' : 'Отклонить с причиной', code: true },
+      { act: 'hide', label: 'Скрыть', code: true },
+      { act: 'warn', label: rep ? 'Предупредить автора' : 'Опубликовать и предупредить', code: true },
+      { act: 'mute', label: 'Запретить писать на время', code: true, mute: true }
+    ];
+  }
+  function feedStats() {
+    const st = F.S4 && F.S4.feed, lg = F.logic && F.logic.moderation;
+    return st && lg ? lg.stats(st, F.logic.time.now()) : { pending: 0, inReview: 0, overdue: 0, decided: 0, slaMet: 0 };
+  }
+  /* число ждущих решения для дашборда: лента (moderation.stats) и чаты (прежняя очередь) */
+  function modPendingCount() {
+    return feedStats().pending + modAll().filter(x => x.area === 'chat' && x.status === 'pending').length;
+  }
+
+  /* ----- чаты: прежняя очередь консоли и контракт FIX.MODERATION_QUEUE_FEED ----- */
   function feedKind(q) {
-    if (q.kind === 'intro') return 'intro';
     if (q.kind === 'chat') return 'chat-new';
-    return q.target === 'post' ? 'complaint' : q.target === 'message' ? 'chat-msg' : q.target === 'person' ? 'chat-user' : 'chat-room';
+    return q.target === 'message' ? 'chat-msg' : q.target === 'person' ? 'chat-user' : 'chat-room';
   }
   function feedItem(q, doneIdx) {
     const kind = feedKind(q), done = q.status !== 'pending', area = q.area;
     const it = { id: done ? 'fd' + doneIdx : 'f:' + q.kind + ':' + q.id, src: 'feed', fkind: q.kind, fid: q.id, kind: kind, area: area,
-      time: q.ts, text: q.text, author: q.author, count: q.count || 0, reasons: q.reasons || [], postKind: q.postKind, tags: q.tags || [] };
+      time: q.ts, text: q.text, author: q.author, count: q.count || 0, reasons: q.reasons || [] };
     if (q.kind === 'report') {
-      if (q.target === 'post') it.postId = q.postId || q.ref;
-      else if (q.target === 'chat') it.chatId = q.chatId || q.ref;
+      if (q.target === 'chat') it.chatId = q.chatId || q.ref;
       else if (q.target === 'message') { const p = String(q.ref).split(':'); it.chatId = q.chatId || p[0]; it.msg = q.msg != null ? q.msg : Number(p[1]); }
       else { it.chatId = q.chatId || ''; it.person = q.ref; }
     } else if (q.kind === 'chat') it.chatId = q.id;
     it.reason = it.reasons.join(', ');
-    it.tag = it.tags[0] || '';
     if (!done) { it.status = 'pending'; return it; }
     const fa = q.action || (q.status === 'approved' ? 'approve' : 'return');
-    it.status = area === 'chat' ? 'done' : fa === 'approve' ? 'approved' : fa === 'delete' ? 'removed' : 'returned';
-    it.act = area === 'chat' ? ((FEED_DONE[kind] || {})[fa] || 'Решено') : '';
-    it.by = area === 'chat' ? MOD_WHO.chats : 'Главный модератор или дежурный';
+    it.status = 'done';
+    it.act = (FEED_DONE[kind] || {})[fa] || 'Решено';
+    it.by = MOD_WHO.chats;
     it.reasonPicked = q.reason || '';
     it.resTime = q.ts;
     return it;
   }
-  /* единый список: прежняя очередь + ленточная (ждущие решения и уже решённые), новые сверху */
+  /* единый список чатов: прежняя очередь консоли + очередь чатов участников (ждущие решения и решённые), новые сверху */
   function modAll() {
     const old = F.MOD_QUEUE;
     let di = 0;
     const feed = typeof F.MODERATION_QUEUE_FEED === 'function'
       ? F.MODERATION_QUEUE_FEED({ all: true }).map(q => feedItem(q, q.status === 'pending' ? -1 : di++)) : [];
-    const dup = x => x.kind === 'complaint' && feed.some(f => f.kind === 'complaint' && f.postId && f.postId === x.postId);
-    const all = old.filter(x => !dup(x)).concat(feed);
+    const all = old.concat(feed);
     const key = x => tMin(x.resTime || x.time);
     return all.map((x, i) => [x, i]).sort((a, b) => (key(b[0]) - key(a[0])) || (a[1] - b[1])).map(p => p[0]);
   }
@@ -968,50 +1037,27 @@
     const p = F.person(ref);
     return p ? { name: p.name, sub: p.company, go: 'F2/' + ref } : { name: ref, sub: '', go: null };
   }
-  /* автор записи из ленты: человек (в том числе владелец демо через FIX.ME), экспонент, партнёр или организатор */
+  /* автор записи очереди чатов: человек (в том числе владелец демо через FIX.ME) */
   function feedWho(a) {
     a = a || {};
     if (a.type === 'person' || a.type === 'exhibitor') return modWho(a.ref, a.type);
-    if (a.type === 'partner') return { name: a.name || a.ref, sub: 'партнёр', go: 'K2/' + a.ref };
     return { name: a.name || a.ref || '—', sub: 'организатор фестиваля', go: null };
   }
-  /* то же для записей, пришедших из ленты и чатов участников (контракт S6) */
+  /* то же для записей, пришедших из чатов участников (контракт S6) */
   function feedInfo(it) {
     const who = feedWho(it.author);
     const ch = it.chatId ? (F.chat(it.chatId) || {}) : {};
     const chT = ch.title ? 'чат «' + ch.title + '»' : '';
     const chIn = ch.title ? 'в чате «' + ch.title + '»' : 'в чате встречи';
     const cnt = it.count + ' ' + D.plural(it.count, ['жалоба', 'жалобы', 'жалоб']);
-    if (it.kind === 'intro') {
-      const lbl = it.postKind === 'ask' ? 'первое интро с #запрос' : it.postKind === 'event' ? 'первое интро с #ивент' : 'первое интро автора';
-      return { who: who, text: it.text, sub: lbl, subj: 'интро: ' + who.name };
-    }
-    if (it.kind === 'complaint') {
-      const post = F.post(it.postId) || {};
-      return { who: who, text: it.text || post.text || '', sub: cnt, extra: '', subj: 'жалоба на запись «' + who.name + '»' };
-    }
     if (it.kind === 'chat-msg') return { who: who, text: it.text, sub: chT || 'чат', subj: 'сообщение ' + chIn };
     if (it.kind === 'chat-user') return { who: who, text: it.text, sub: chT || 'чат участника', subj: 'участник «' + who.name + '» ' + chIn };
     if (it.kind === 'chat-room') return { who: who, text: it.text, sub: 'жалоба на ' + (chT || 'чат встречи') + ' · ' + cnt, subj: 'жалоба на ' + (chT || 'чат встречи') };
     return { who: who, text: it.text, sub: 'новый чат встречи, ждёт одобрения', subj: 'новый ' + (chT || 'чат встречи') };
   }
-  /* автор, текст и подпись элемента очереди */
+  /* автор, текст и подпись элемента очереди чатов */
   function modInfo(it) {
     if (it.src === 'feed') return feedInfo(it);
-    if (it.kind === 'ad') {
-      const a = modWho(it.exh, 'exhibitor');
-      return { who: a, text: it.text, sub: it.subject === 'person' ? 'пост о человеке' : 'пост о компании', subj: 'пост «' + a.name + '» ' + (it.subject === 'person' ? 'о человеке' : 'о компании') };
-    }
-    if (it.kind === 'intro') {
-      const a = modWho(it.person, 'person');
-      return { who: a, text: it.text, sub: 'первое интро автора' + (it.tags && it.tags.length ? ' · ' + it.tags.join(' ') : ''), subj: 'интро: ' + a.name };
-    }
-    if (it.kind === 'complaint') {
-      const post = F.post(it.postId) || {};
-      const au = post.author || {};
-      const a = modWho(au.ref, au.type === 'exhibitor' ? 'exhibitor' : 'person');
-      return { who: a, text: post.text || '', sub: 'жалоб: ' + it.count, extra: it.text, subj: 'жалоба на запись «' + a.name + '»' };
-    }
     const ch = F.chat(it.chatId) || {};
     if (it.kind === 'chat-msg') {
       const m = (ch.messages || [])[it.msg] || {};
@@ -1021,50 +1067,151 @@
     const a = modWho(it.person, 'person');
     return { who: a, text: 'Жалоба на участника чата. Причина: ' + it.reason + '.', sub: 'чат «' + (ch.title || it.chatId) + '»', chat: ch, subj: 'участник «' + a.name + '» в чате «' + (ch.title || it.chatId) + '»' };
   }
-  const modStatusLbl = it => it.status === 'approved' ? 'Одобрено' : it.status === 'returned' ? 'Возвращено с причиной' : it.status === 'removed' ? 'Удалено, автор уведомлён' : (it.act || 'Решено');
+  const modStatusLbl = it => it.act || 'Решено';
   function modTabItems(st) {
-    const area = MOD_AREA[st.role];
-    const mine = modAll().filter(x => x.area === area);
+    const mine = modAll().filter(x => x.area === 'chat');
     if (st.tab === 'done') return mine.filter(x => x.status !== 'pending');
     return mine.filter(x => x.status === 'pending' && (TAB_KINDS[st.tab] || []).indexOf(x.kind) >= 0);
   }
   function modInit(st) {
     if (!st.role) st.role = 'chief';
-    const tabs = MOD_AREA[st.role] === 'chat' ? CHAT_TABS : FEED_TABS;
+    const feed = MOD_AREA[st.role] === 'feed';
+    const tabs = feed ? FEED_TABS : CHAT_TABS;
     if (!st.tab || !tabs.some(t => t[0] === st.tab)) st.tab = tabs[0][0];
-    const items = modTabItems(st);
-    if (!st.sel || !items.some(x => x.id === st.sel)) st.sel = items.length ? items[0].id : null;
+    if (feed) {
+      if (!st.src || !FEED_SRC.some(s => s[0] === st.src)) st.src = 'all';
+      const rows = feedListFor(st);
+      if (!st.fsel || !rows.some(r => r.id === st.fsel)) st.fsel = rows.length ? rows[0].id : null;
+    } else {
+      const items = modTabItems(st);
+      if (!st.sel || !items.some(x => x.id === st.sel)) st.sel = items.length ? items[0].id : null;
+    }
+  }
+
+  /* ----- экран ----- */
+  function feedMain(st) {
+    const stats = feedStats(), all = feedRowsAll();
+    const open = all.filter(isOpenRow), doneN = all.length - open.length;
+    const roleChips = F.MOD_ROLES.map(r =>
+      '<button class="chip' + (st.role === r.id ? ' on' : '') + '" data-act="p9-role" data-arg="' + r.id + '">' + esc(r.name) + '</button>').join('');
+    const role = F.MOD_ROLES.filter(r => r.id === st.role)[0];
+    const tabBtns = FEED_TABS.map(t => '<button class="seg' + (st.tab === t[0] ? ' on' : '') + '" data-act="p9-tab" data-arg="' + t[0] + '">' +
+      esc(t[1]) + ' · ' + (t[0] === 'done' ? doneN : open.length) + '</button>').join('');
+    const tiles = '<div class="stat-tiles four" style="margin-bottom:14px">' +
+      '<div class="stat-tile"><span class="num">' + (stats.pending - stats.inReview) + '</span><span class="lbl">свободно в очереди</span></div>' +
+      '<div class="stat-tile"><span class="num">' + stats.inReview + '</span><span class="lbl">в работе</span></div>' +
+      '<div class="stat-tile' + (stats.overdue ? ' warn' : '') + '"><span class="num">' + stats.overdue + '</span><span class="lbl">просрочено</span></div>' +
+      '<div class="stat-tile"><span class="num">' + stats.decided + '</span><span class="lbl">решено · в срок ' + stats.slaMet + '</span></div></div>';
+    const srcRow = st.tab === 'done' ? '' : '<div class="chips con-srcrow" role="group" aria-label="Источник">' + FEED_SRC.map(s => {
+      const n = open.filter(r => srcMatch(r, s[0])).length;
+      return '<button class="chip' + (st.src === s[0] ? ' on' : '') + '" data-act="p9f-src" data-arg="' + s[0] + '">' + esc(s[1]) + ' · ' + n + '</button>';
+    }).join('') + '</div>';
+    const rows = feedListFor(st), done = st.tab === 'done';
+    const body = rows.map(r => {
+      const t = r.target || {}, who = whoRow(r);
+      return '<tr class="queue-row' + (st.fsel === r.id ? ' on' : '') + '" data-act="p9f-sel" data-arg="' + esc(r.id) + '">' +
+        '<td>' + (done ? '<span class="cap">' + esc(clock(r.resolvedAt)) + '</span>' : slaBadge(r)) + '</td>' +
+        '<td><div class="t-name">' + esc(r.label) + '</div><div class="chk">' + esc(POST_TYPE[t.type] || 'Запись') +
+        ((r.reasons || []).indexOf('photo') >= 0 ? ' · фото' : '') + (r.count > 1 ? ' · жалоб: ' + r.count : '') + (r.repeat ? ' · повторная' : '') + '</div></td>' +
+        '<td>' + esc(who.name) + '<div class="chk">' + esc(who.sub || '') + '</div></td>' +
+        '<td><div class="con-clip">' + esc(t.text || '') + '</div></td>' +
+        '<td><span class="pill-count' + (r.state === 'in_review' ? ' con-state-mine' : '') + '">' + esc(stateLabel(r)) + '</span></td></tr>';
+    }).join('');
+    const empty = '<div class="con-empty">' + icon('check') + '<div><div class="b-title">' + (done ? 'Решений пока нет' : 'Очередь пуста') + '</div>' +
+      '<div class="cap">' + (done ? 'Принятые решения появятся здесь вместе с записью в журнале.' : 'Новые записи и жалобы появятся здесь, как только поступят.') + '</div></div></div>';
+    const lg = F.logic.moderation.log(F.S4.feed).slice(-8).reverse();
+    const subj = e => {
+      const p = F.post(e.targetId);
+      return p ? whoRow({ target: { authorKind: p.authorKind, authorId: p.authorId } }).name + ' · ' + (POST_TYPE[p.type] || 'запись') : e.targetId;
+    };
+    const jr = lg.length ? '<table class="c-table con-modlog"><thead><tr><th>Время</th><th>Кто</th><th>Действие</th><th>Причина</th><th>Было и стало</th><th>Срок</th></tr></thead><tbody>' +
+      lg.map(e => '<tr><td class="cap">' + esc(clock(e.at)) + '</td><td>' + esc(MOD_NAME[e.by] || e.by) + '</td>' +
+        '<td>' + esc(ACT_LOG[e.action] || e.action) + '<div class="chk">' + esc(subj(e)) + '</div></td>' +
+        '<td class="cap">' + esc(e.code ? tplTitle(e.code) : '—') + '</td>' +
+        '<td class="cap">' + (e.postFrom ? esc((POST_STATE[e.postFrom] || e.postFrom) + ' · ' + (POST_STATE[e.postTo] || e.postTo)) : '—') + '</td>' +
+        '<td class="cap">' + (e.slaMet === null ? '—' : e.slaMet ? 'в срок' : 'просрочено') + '</td></tr>').join('') + '</tbody></table>'
+      : '<div class="cap">Записей пока нет.</div>';
+    return '<div class="cap" style="margin-bottom:6px">Вы смотрите очередь как</div>' +
+      '<div class="chips" role="group" aria-label="Роль">' + roleChips + '</div>' +
+      '<div class="banner" style="margin:4px 0 14px">' + icon('inbox') + '<div class="cap">' + esc(role.note) + '</div></div>' +
+      tiles + '<div class="segbar con-seg" role="group" aria-label="Очередь">' + tabBtns + '</div>' + srcRow +
+      '<div class="acc-tbl-wrap" style="margin-top:12px">' + (rows.length
+        ? '<table class="c-table con-modtbl con-modq"><thead><tr><th>' + (done ? 'Время' : 'Срок ответа') + '</th><th>Что</th><th>Автор</th><th>Текст</th><th>Состояние</th></tr></thead><tbody>' + body + '</tbody></table>'
+        : empty) + '</div>' +
+      '<div class="sec-title">Журнал решений</div><div class="acc-panel" style="padding:4px 14px 10px">' + jr + '</div>';
+  }
+  function feedDetail(st) {
+    const r = st.fsel ? feedRowsAll().filter(x => x.id === st.fsel)[0] : null;
+    if (!r) return '<div class="banner">' + icon('info') + '<div class="cap">Выберите запись в таблице: справа появятся текст, срок ответа и действия.</div></div>';
+    const t = r.target || {}, who = whoRow(r), post = F.post(t.id) || {};
+    const me = MOD_BY[st.role], mine = r.assignedTo === me, other = r.state === 'in_review' && r.assignedTo && !mine;
+    const photos = (post.photos || []).map(id => (F.FEED_PHOTOS || []).filter(p => p.id === id)[0]).filter(Boolean);
+    const rep = r.source === 'report' || r.source === 'person_report';
+    let acts = '';
+    if (isOpenRow(r)) {
+      const take = r.state === 'pending' || other
+        ? '<button class="btn btn-secondary btn-block" data-act="p9f-take" data-arg="' + esc(r.id) + '">Взять в работу</button>'
+        : mine ? '<button class="btn btn-secondary btn-block" data-act="p9f-release" data-arg="' + esc(r.id) + '">Вернуть в очередь</button>' : '';
+      const decs = other ? '' : feedDecisions(r).map((d, i) =>
+        '<button class="btn ' + (i === 0 ? 'btn-primary' : 'btn-secondary') + ' btn-block" data-act="p9f-act" data-arg="' + esc(r.id) + '|' + d.act + '">' + esc(d.label) + '</button>').join('');
+      acts = (other ? '<div class="banner warn" style="margin-top:14px">' + icon('lock') + '<div class="cap"><b>В работе: ' + esc(MOD_NAME[r.assignedTo] || r.assignedTo) + '.</b> ' +
+        'Решение принимает тот, кто взял запись; вернуть её в очередь тоже может только он.</div></div>' : '') +
+        '<div style="display:flex;flex-direction:column;gap:8px;margin-top:14px">' + take + decs + '</div>';
+    } else {
+      const lg = F.logic.moderation.log(F.S4.feed, { itemId: r.id }).filter(e => e.notice || ['approve', 'reject', 'hide', 'warn', 'mute'].indexOf(e.action) >= 0).pop();
+      acts = '<div class="banner ok" style="margin-top:14px">' + icon('check') + '<div class="cap"><b>' + esc(decisionLabel(r)) + '</b> · ' + esc(MOD_NAME[(r.decision || {}).by] || (r.decision || {}).by || '') +
+        (r.decision && r.decision.code ? '<br>Причина: ' + esc(tplTitle(r.decision.code)) : '') +
+        (lg && lg.notice ? '<br>Автору отправлено: ' + esc(lg.notice.text) : '') + '<br>Запись в журнале.</div></div>';
+    }
+    const reps = rep ? '<div class="cap" style="margin:10px 0 4px;font-weight:600">Жалобы · ' + r.count + '</div><div class="cap">Причины: ' +
+      (r.reportReasons || []).map(tplTitle).map(esc).join(', ') + '</div>' +
+      (r.comments && r.comments.length ? r.comments.map(c => '<div class="con-quote" style="margin-top:6px">' + esc(c.text) + '</div>').join('') : '') : '';
+    const prev = r.repeat && r.previous ? '<div class="banner info" style="margin-top:10px">' + icon('info') + '<div class="cap">Повторная жалоба. Прошлое решение: ' +
+      esc(ACT_LOG[r.previous.action] || r.previous.action) + (r.previous.code ? ' · ' + esc(tplTitle(r.previous.code)) : '') + '.</div></div>' : '';
+    const sla = isOpenRow(r) ? '<div class="cap" style="margin-top:6px">Срок ответа до ' + esc(clock(r.sla.dueAt)) + ' · ' + slaBadge(r) + '</div>' : '';
+    return '<div class="acc-panel"><div class="cap" style="margin-bottom:4px">' + esc(r.label) + ' · ' + esc(r.id.toUpperCase()) + ' · создано ' + esc(clock(r.createdAt)) + '</div>' +
+      '<div style="font-weight:700;font-size:16px">' + (who.go ? '<button class="con-lnk" style="font-size:16px" data-go="' + esc(who.go) + '">' + esc(who.name) + '</button>' : esc(who.name)) + '</div>' +
+      '<div class="cap" style="margin-top:2px">' + esc(who.sub || '') + ' · ' + esc(POST_TYPE[t.type] || 'Запись') + ' · сейчас ' + esc(POST_STATE[t.state] || t.state) + '</div>' + sla +
+      '<div class="cap" style="margin:12px 0 4px;font-weight:600">Запись</div><div class="con-quote">' + esc(t.text || '') + '</div>' +
+      (photos.length ? '<div class="con-photos">' + photos.map(p => '<img src="' + esc(p.src) + '" alt="' + esc(p.name) + '">').join('') + '</div>' : '') +
+      reps + prev + acts + '</div>';
   }
 
   D.register('P9', {
     tab: null,
     meta: {
-      title: 'P9 · Модерация: лента, интро, чаты',
+      title: 'P9 · Модерация: лента и чаты',
       role: 'Главный модератор, дежурный, группа админов чатов',
-      fr: ['FR-ADM-07', 'FR-ADM-03', 'FR-ADM-10', 'FR-FEED-07', 'FR-FEED-09', 'FR-FEED-10', 'FR-CHAT-05', 'FR-CHAT-06'],
+      fr: ['FR-ADM-07', 'FR-ADM-03', 'FR-ADM-10', 'FR-FEED-07', 'FR-FEED-09', 'FR-FEED-10', 'FR-CHAT-05', 'FR-CHAT-06', 'RW-FEED-07', 'RW-FEED-08', 'RW-ADM-04'],
       ac: ['AC-ADM-05', 'AC-ADM-01', 'AC-CHAT-05', 'AC-CHAT-06'],
       what: [
-        'Очередь ленты: посты экспонентов до публикации, первые интро автора, жалобы на записи. Очередь чатов встреч: жалобы на сообщения, участников и чаты, новые чаты встреч до одобрения.',
-        'Очередь объединяет прежние записи консоли и записи, которые участники создают в приложении (интро из R3, чаты из R7, жалобы из R4 и R6): решение сразу меняет статус записи и чата у участника и уведомляет автора.',
-        'Переключатель роли: главный модератор и дежурный видят ленту, группа админов чатов видит только чаты.',
-        'Действия «Одобрить», «Вернуть с причиной», «Удалить с уведомлением автору» (для чатов — скрыть, удалить, запретить писать, заблокировать, закрыть чат). Каждое подтверждается в листе и пишется в журнал.'
+        'Очередь ленты по приоритету: жалобы, первые записи авторов, фото, автофильтр, записи компаний на проверку менеджера Экспо. У каждой строки индикатор срока ответа: «осталось N мин» или «просрочено на N мин».',
+        '«Взять в работу» закрепляет запись за модератором, «Вернуть в очередь» отпускает её; чужую запись взять или решить нельзя, экран показывает, кто её ведёт. Переключатель роли помогает проверить это одному человеку.',
+        'Решения: опубликовать или отклонить жалобу, отклонить с причиной, скрыть, предупредить автора, запретить писать на время. Для всех, кроме одобрения, нужна причина из шаблонов отказов; текст шаблона уходит автору.',
+        'Журнал решений ленты: время, кто, действие, причина, было и стало, уложились ли в срок. Очередь чатов встреч: жалобы на сообщения, участников и чаты, новые чаты до одобрения; группа админов чатов ленту не видит.'
       ],
       rules: [
-        'Один главный модератор и дежурный из команды отвечают за ленту и интро (D-54); чаты встреч модерирует отдельная группа админов (D-33).',
-        'Первое интро автора проверяется до публикации, следующие публикуются сразу и проверяются по жалобам и автофильтру (предложение, согласовать).',
-        'Новости организаторов участник скрыть не может; жалоба на них уходит только модератору и приходит во вкладку «Жалобы» (D-35).',
-        'Возврат и удаление требуют причины из списка; автор получает уведомление. Каждое действие записывается в журнал с автором, временем и причиной (AC-ADM-05).',
-        '«Оставить без действий» для жалоб в чатах и «Запретить писать на время» без срока: срок ограничения и сроки реакции модератора заказчик не задавал (O-34).'
+        'Приоритет очереди: жалоба, первая запись автора, фото, автофильтр, запись компании (DEV-05 6.5); внутри приоритета выше запись с более ранним сроком.',
+        'Срок ответа moderation.sla_min считается в календарных минутах от создания элемента и меняется в параметрах консоли сразу; «часы фестиваля» не моделируются (DQ-01).',
+        'Первая запись автора проходит проверку до публикации, следующие публикуются сразу и проверяются по жалобам и автофильтру; слова о здоровье и частной жизни отправляют запись в очередь (RW-LEG-05).',
+        'Новости организаторов и записи партнёров участник скрыть не может; жалоба на них уходит модератору, запись остаётся (D-35, D-72).',
+        'Каждое решение пишется в журнал с автором, временем и причиной (AC-ADM-05); автору уходит уведомление с кодом причины. Срок ограничения «запретить писать» выбирается из списка: заказчик его не задавал (O-34).'
       ],
-      depends: ['D-33', 'D-35', 'D-54', 'O-34']
+      depends: ['D-33', 'D-35', 'D-54', 'D-72', 'O-34']
     },
     html(ctx) {
       const st = ctx.state;
       modInit(st);
-      const area = MOD_AREA[st.role];
-      const tabs = area === 'chat' ? CHAT_TABS : FEED_TABS;
-      /* счётчики вкладок считаются от объединённой очереди: прежняя F.MOD_QUEUE + очередь ленты и чатов FIX.MODERATION_QUEUE_FEED */
-      const mine = modAll().filter(x => x.area === area);
+      if (MOD_AREA[st.role] === 'feed') {
+        const main = feedMain(st), role = F.MOD_ROLES.filter(r => r.id === st.role)[0];
+        const right = '<div class="sec-title" style="margin-top:0">Запись</div>' + feedDetail(st) +
+          '<div class="banner" style="margin-top:14px">' + icon('clock') + '<div class="cap">Срок ответа ' + F.logic.params.get('moderation.sla_min') + ' минут: меняется в «Параметрах».</div></div>' +
+          '<div class="banner" style="margin-top:8px">' + icon('lock') + '<div class="cap">Группа админов чатов видит только чаты и не видит очередь ленты.</div></div>';
+        return consoleShell('P9', 'Модерация', 'лента участников и компаний · ' + esc(role.name), main, right);
+      }
+      const tabs = CHAT_TABS;
+      /* счётчики вкладок считаются от объединённой очереди: прежняя F.MOD_QUEUE + очередь чатов FIX.MODERATION_QUEUE_FEED */
+      const mine = modAll().filter(x => x.area === 'chat');
       const cnt = t => t === 'done' ? mine.filter(x => x.status !== 'pending').length
         : mine.filter(x => x.status === 'pending' && (TAB_KINDS[t] || []).indexOf(x.kind) >= 0).length;
       const roleChips = F.MOD_ROLES.map(r =>
@@ -1079,13 +1226,13 @@
           '<td><div class="t-name">' + esc(MOD_KIND[it.kind]) + '</div><div class="chk">' + esc(inf.sub) + '</div></td>' +
           '<td>' + esc(inf.who.name) + '<div class="chk">' + esc(inf.who.sub) + '</div></td>' +
           '<td><div class="con-clip">' + esc(inf.text) + '</div></td>' +
-          '<td>' + (done ? '<span class="pill-count">' + esc(modStatusLbl(it)) + '</span>' : (it.reason ? '<span class="pill-count">' + esc(it.reason) + '</span>' : it.tag ? '<span class="pill-count">' + esc(it.tag) + '</span>' : '')) + '</td></tr>';
+          '<td>' + (done ? '<span class="pill-count">' + esc(modStatusLbl(it)) + '</span>' : (it.reason ? '<span class="pill-count">' + esc(it.reason) + '</span>' : '')) + '</td></tr>';
       }).join('') : '';
       const empty = '<div class="con-empty">' + icon('check') + '<div><div class="b-title">' + (done ? 'Решений пока нет' : 'Очередь пуста') + '</div>' +
-        '<div class="cap">' + (done ? 'Принятые решения появятся здесь вместе с записью в журнале.' : 'Новые записи и жалобы появятся здесь, как только поступят.') + '</div></div></div>';
+        '<div class="cap">' + (done ? 'Принятые решения появятся здесь вместе с записью в журнале.' : 'Новые жалобы и чаты появятся здесь, как только поступят.') + '</div></div></div>';
 
-      /* журнал: ленте — записи главного модератора и дежурного, чатам — группы админов (роль не видит чужую очередь) */
-      const mineAudit = F.AUDIT.filter(e => (e.who === MOD_WHO.chats) === (area === 'chat')).slice(0, 6);
+      /* журнал: чатам — записи группы админов (роль не видит чужую очередь) */
+      const mineAudit = F.AUDIT.filter(e => e.who === MOD_WHO.chats).slice(0, 6);
       const aud = mineAudit.length ? '<table class="c-table"><thead><tr><th>Время</th><th>Кто</th><th>Действие</th><th>Причина</th><th>Было и стало</th></tr></thead><tbody>' +
         mineAudit.map(e => '<tr><td class="cap">' + esc(e.t) + '</td><td>' + esc(e.who) + '</td><td>' + esc(e.what) + '</td><td class="cap">' + esc(e.reason || '—') + '</td>' +
           '<td class="cap">' + esc(e.before || '—') + ' · ' + esc(e.after || '—') + '</td></tr>').join('') + '</tbody></table>'
@@ -1098,11 +1245,11 @@
 
       const main = '<div class="cap" style="margin-bottom:6px">Вы смотрите очередь как</div>' +
         '<div class="chips" role="group" aria-label="Роль">' + roleChips + '</div>' +
-        '<div class="banner" style="margin:4px 0 14px">' + icon(area === 'chat' ? 'msg' : 'inbox') + '<div class="cap">' + esc(role.note) + '</div></div>' +
+        '<div class="banner" style="margin:4px 0 14px">' + icon('msg') + '<div class="cap">' + esc(role.note) + '</div></div>' +
         tiles +
         '<div class="segbar con-seg" role="group" aria-label="Очередь">' + tabBtns + '</div>' +
         '<div class="acc-tbl-wrap" style="margin-top:12px">' + (items.length
-          ? '<table class="c-table con-modtbl"><thead><tr><th>Время</th><th>Что</th><th>Автор</th><th>Текст</th><th>' + (done ? 'Решение' : 'Причина или метка') + '</th></tr></thead><tbody>' + body + '</tbody></table>'
+          ? '<table class="c-table con-modtbl"><thead><tr><th>Время</th><th>Что</th><th>Автор</th><th>Текст</th><th>' + (done ? 'Решение' : 'Причина') + '</th></tr></thead><tbody>' + body + '</tbody></table>'
           : empty) + '</div>' +
         '<div class="sec-title">Журнал действий</div><div class="acc-panel" style="padding:4px 14px 10px">' + aud + '</div>';
 
@@ -1112,20 +1259,18 @@
         detail = '<div class="banner">' + icon('info') + '<div class="cap">Выберите запись в таблице: справа появятся текст и действия.</div></div>';
       } else {
         const inf = modInfo(it);
-        const acts = modActs(it).map((k, i, arr) => {
+        const acts = modActs(it).map((k, i) => {
           const a = MOD_ACT[k];
-          return '<button class="btn ' + (i === 0 ? 'btn-primary' : 'btn-secondary' + (a.danger ? ' con-danger' : '')) + ' btn-block" data-act="p9-act" data-arg="' + it.id + '|' + k + '">' + esc(lbl(a, it, k)) + '</button>';
+          return '<button class="btn ' + (i === 0 ? 'btn-primary' : 'btn-secondary' + (a.danger ? ' con-danger' : '')) + ' btn-block" data-act="p9-act" data-arg="' + it.id + '|' + k + '">' + esc(a.label) + '</button>';
         }).join('');
-        const idLbl = (it.src === 'feed' ? String(it.fid).replace(':', ' · ') : it.id).toUpperCase();
+        const idLbl = String(it.fid).replace(':', ' · ').toUpperCase();
         detail = '<div class="acc-panel"><div class="cap" style="margin-bottom:4px">' + esc(MOD_KIND[it.kind]) + ' · ' + esc(idLbl) + ' · ' + esc(it.resTime || it.time) + '</div>' +
           '<div style="font-weight:700;font-size:16px">' + (inf.who.go ? '<button class="con-lnk" style="font-size:16px" data-go="' + esc(inf.who.go) + '">' + esc(inf.who.name) + '</button>' : esc(inf.who.name)) + '</div>' +
           '<div class="cap" style="margin-top:2px">' + esc(inf.who.sub) + (inf.sub ? ' · ' + esc(inf.sub) : '') + '</div>' +
-          (it.tag ? '<div style="margin-top:8px">' + tag(it.tag, 'accent') + '</div>' : '') +
-          (it.src === 'feed' ? '<div class="cap" style="margin-top:6px">Источник: ' + (it.area === 'chat' ? 'чаты встреч участников' : 'лента участников') + '</div>' : '') +
-          '<div class="cap" style="margin:12px 0 4px;font-weight:600">' + (it.kind === 'complaint' ? 'Запись' : it.kind === 'chat-new' ? 'Чат' : it.kind === 'chat-room' ? 'Чат, на который жалуются' : it.kind.indexOf('chat') === 0 ? 'Сообщение' : 'Текст') + '</div>' +
+          '<div class="cap" style="margin-top:6px">Источник: чаты встреч участников</div>' +
+          '<div class="cap" style="margin:12px 0 4px;font-weight:600">' + (it.kind === 'chat-new' ? 'Чат' : it.kind === 'chat-room' ? 'Чат, на который жалуются' : 'Сообщение') + '</div>' +
           '<div class="con-quote">' + esc(inf.text) + '</div>' +
-          (it.kind === 'complaint' ? '<div class="cap" style="margin:10px 0 4px;font-weight:600">Жалоба · ' + esc(it.reason) + ' · ' + it.count + '</div>' + (inf.extra ? '<div class="con-quote">' + esc(inf.extra) + '</div>' : '') : '') +
-          (it.kind === 'chat-msg' || it.kind === 'chat-user' || it.kind === 'chat-room' ? '<div class="cap" style="margin-top:10px">Причина жалобы: <b>' + esc(it.reason) + '</b>' + (it.src === 'feed' && it.count ? ' · ' + it.count + ' ' + D.plural(it.count, ['жалоба', 'жалобы', 'жалоб']) : '') + '</div>' : '') +
+          '<div class="cap" style="margin-top:10px">Причина жалобы: <b>' + esc(it.reason) + '</b>' + (it.src === 'feed' && it.count ? ' · ' + it.count + ' ' + D.plural(it.count, ['жалоба', 'жалобы', 'жалоб']) : '') + '</div>' +
           (it.status === 'pending'
             ? '<div style="display:flex;flex-direction:column;gap:8px;margin-top:14px">' + acts + '</div>'
             : '<div class="banner ok" style="margin-top:14px">' + icon('check') + '<div class="cap"><b>' + esc(modStatusLbl(it)) + '</b>' + (it.by ? ' · ' + esc(it.by) : '') +
@@ -1133,16 +1278,120 @@
           '</div>';
       }
       const right = '<div class="sec-title" style="margin-top:0">Запись</div>' + detail +
-        '<div class="banner" style="margin-top:14px">' + icon('clock') + '<div class="cap">Сроки реакции модератора и срок ограничения участника в чате заказчик не задавал.</div></div>' +
+        '<div class="banner" style="margin-top:14px">' + icon('clock') + '<div class="cap">Срок ограничения участника в чате заказчик не задавал.</div></div>' +
         '<div class="banner" style="margin-top:8px">' + icon('lock') + '<div class="cap">Группа админов чатов видит только чаты и не видит очередь ленты.</div></div>';
-      return consoleShell('P9', 'Модерация', 'лента, интро и чаты встреч · ' + esc(role.name), main, right);
+      return consoleShell('P9', 'Модерация', 'чаты встреч · ' + esc(role.name), main, right);
     }
   });
-  D.action('p9-role', el => { const s = D.st('P9'); s.role = el.dataset.arg; s.tab = null; s.sel = null; rerender(); });
-  D.action('p9-tab', el => { const s = D.st('P9'); s.tab = el.dataset.arg; s.sel = null; rerender(); });
+  D.action('p9-role', el => { const s = D.st('P9'); s.role = el.dataset.arg; s.tab = null; s.sel = null; s.fsel = null; rerender(); });
+  D.action('p9-tab', el => { const s = D.st('P9'); s.tab = el.dataset.arg; s.sel = null; s.fsel = null; rerender(); });
   D.action('p9-sel', el => { D.st('P9').sel = el.dataset.arg; rerender(); });
+  D.action('p9f-sel', el => { D.st('P9').fsel = el.dataset.arg; rerender(); });
+  D.action('p9f-src', el => { const s = D.st('P9'); s.src = el.dataset.arg; s.fsel = null; rerender(); });
 
-  /* лист подтверждения действия модерации */
+  /* ----- действия над записью ленты: взять в работу, вернуть, решение ----- */
+  const conflictMsg = r => 'Запись уже в работе: ' + (MOD_NAME[r.owner] || r.owner || 'другой модератор');
+  const feedRowById = id => feedRowsAll().filter(x => x.id === id)[0];
+  D.action('p9f-take', el => {
+    const st = D.st('P9'), r = feedRowById(el.dataset.arg), by = MOD_BY[st.role];
+    if (!r) return;
+    const res = F.feedModerate('take', r.id, { by: by });
+    if (!res.ok) { D.toast(res.code === 'conflict' ? conflictMsg(res) : 'Запись уже решена'); rerender(); return; }
+    if (!res.repeated) F.opsAudit(MOD_WHO[st.role], 'Взято в работу: ' + (r.label || '').toLowerCase() + ' ' + r.id.toUpperCase(), '', 'свободно', 'в работе');
+    D.toast('Запись в работе у вас');
+    rerender();
+  });
+  D.action('p9f-release', el => {
+    const st = D.st('P9'), r = feedRowById(el.dataset.arg), by = MOD_BY[st.role];
+    if (!r) return;
+    const res = F.feedModerate('release', r.id, { by: by });
+    if (!res.ok) { D.toast(res.code === 'conflict' ? conflictMsg(res) : 'Запись не в работе'); rerender(); return; }
+    F.opsAudit(MOD_WHO[st.role], 'Возвращено в очередь: ' + (r.label || '').toLowerCase() + ' ' + r.id.toUpperCase(), '', 'в работе', 'свободно');
+    D.toast('Запись возвращена в очередь');
+    rerender();
+  });
+  /* лист подтверждения решения */
+  D.action('p9f-act', el => {
+    const parts = el.dataset.arg.split('|'), r = feedRowById(parts[0]), st = D.st('P9');
+    if (!r || !isOpenRow(r)) return;
+    const d = feedDecisions(r).filter(x => x.act === parts[1])[0];
+    if (!d) return;
+    st.code = null; st.dur = null;
+    const rep = r.source === 'report' || r.source === 'person_report', who = whoRow(r);
+    const lead = {
+      approve: rep ? 'Жалоба будет закрыта, запись остаётся в ленте.' : 'Запись будет опубликована в ленте. Автор получит уведомление.',
+      reject: rep ? 'Запись будет снята с публикации. Автор получит уведомление с причиной.' : 'Запись вернётся автору с причиной, в ленте её не будет. Автор сможет исправить и отправить снова.',
+      hide: 'Запись будет скрыта из ленты. Автор получит уведомление с причиной.',
+      warn: rep ? 'Запись остаётся, автор получит предупреждение с причиной.' : 'Запись будет опубликована, автор получит предупреждение с причиной.',
+      mute: 'Запись не будет показана, а автор не сможет публиковать на выбранное время. Он получит уведомление с причиной.'
+    }[d.act];
+    const codes = d.code
+      ? '<div class="cap" style="margin:8px 0 6px;font-weight:600">Причина</div><div class="con-reasons" role="group" aria-label="Причина">' +
+        Object.keys(modTpl()).map(c => '<button class="chip" data-act="p9f-code" data-arg="' + c + '">' + esc(tplTitle(c)) + '</button>').join('') + '</div>' +
+        '<div class="cap con-tplprev" id="p9-tplprev">Выберите причину: её текст уйдёт автору.</div>'
+      : '';
+    const dur = d.mute
+      ? '<div class="cap" style="margin:8px 0 6px;font-weight:600">На сколько запретить писать</div><div class="con-reasons" role="group" aria-label="Срок">' +
+        MUTE_OPTS.map(o => '<button class="chip" data-act="p9f-dur" data-arg="' + o[0] + '">' + esc(o[1]) + '</button>').join('') + '</div>'
+      : '';
+    const note = d.code ? '<div class="con-field"><label for="p9-note">Комментарий для журнала (необязательно)</label><textarea class="textarea" id="p9-note" maxlength="200" style="min-height:64px" placeholder="Что видно модератору"></textarea></div>' : '';
+    dialog(d.label + '?',
+      '<div class="con-sheet-lead"><b>' + esc(r.label) + ': ' + esc(who.name) + '</b><div class="cap" style="margin-top:2px">' + esc(POST_TYPE[(r.target || {}).type] || 'Запись') + '</div></div>' +
+      '<div class="cap" style="font-size:13.5px;line-height:1.5;color:var(--ink)">' + lead + '</div>' + codes + dur + note +
+      '<div class="con-sheet-note">Как ' + esc(MOD_WHO[st.role].toLowerCase()) + '. Действие запишется в журнал с автором, временем и причиной.</div>',
+      d.label, 'p9f-do', r.id + '|' + d.act, { danger: d.act === 'reject' && rep });
+    const ok = document.querySelector('.sheet [data-act="p9f-do"]');
+    if (ok && (d.code || d.mute)) ok.setAttribute('disabled', 'disabled');
+  });
+  const feedOkState = d => { const st = D.st('P9'); return !!st.code === !!d.code && (!d.mute || !!st.dur); };
+  const syncDo = () => {
+    const ok = document.querySelector('.sheet [data-act="p9f-do"]');
+    if (!ok) return;
+    const parts = ok.dataset.arg.split('|'), r = feedRowById(parts[0]);
+    const d = r && feedDecisions(r).filter(x => x.act === parts[1])[0];
+    if (d && feedOkState(d)) ok.removeAttribute('disabled'); else ok.setAttribute('disabled', 'disabled');
+  };
+  D.action('p9f-code', el => {
+    const st = D.st('P9');
+    st.code = el.dataset.arg;
+    document.querySelectorAll('.sheet .con-reasons [data-act="p9f-code"]').forEach(c => c.classList.toggle('on', c === el));
+    const pv = document.getElementById('p9-tplprev');
+    if (pv) pv.textContent = 'Автор получит: ' + ((modTpl()[st.code] || {}).text || '');
+    syncDo();
+  });
+  D.action('p9f-dur', el => {
+    const st = D.st('P9');
+    st.dur = Number(el.dataset.arg);
+    document.querySelectorAll('.sheet .con-reasons [data-act="p9f-dur"]').forEach(c => c.classList.toggle('on', c === el));
+    syncDo();
+  });
+  D.action('p9f-do', el => {
+    const parts = el.dataset.arg.split('|'), r = feedRowById(parts[0]), st = D.st('P9');
+    if (!r) return;
+    const d = feedDecisions(r).filter(x => x.act === parts[1])[0];
+    if (!d || !feedOkState(d)) return;
+    const note = val('p9-note'), by = MOD_BY[st.role], who = whoRow(r);
+    const opts = { by: by };
+    if (d.code) opts.code = st.code;
+    if (d.mute) opts.durationMin = st.dur;
+    if (note) opts.note = note;
+    const res = F.feedModerate(d.act, r.id, opts);
+    if (!res.ok) {
+      D.closeSheet(); st.code = null; st.dur = null;
+      D.toast(res.code === 'conflict' ? conflictMsg(res) : res.code === 'invalid_state' ? 'Запись уже решена' : 'Решение не принято: ' + (res.code || 'ошибка'));
+      rerender(); return;
+    }
+    const why = d.code ? tplTitle(st.code) + (note ? ' — ' + note : '') : '';
+    const e = F.opsAudit(MOD_WHO[st.role], (ACT_LOG[d.act] || d.act) + ': ' + (r.label || '').toLowerCase() + ' · ' + who.name, why,
+      POST_STATE[(res.log || {}).postFrom] || 'в очереди', POST_STATE[(res.log || {}).postTo] || decisionLabel(res.item).toLowerCase());
+    if (e && res.log) e.t = clock(res.log.at);
+    st.code = null; st.dur = null; st.fsel = null;
+    D.closeSheet();
+    rerender();
+    D.toast(res.notice ? decisionLabel(res.item) + ', автор уведомлён' : decisionLabel(res.item));
+  });
+
+  /* ----- действия над чатами (очередь чатов встреч) ----- */
   D.action('p9-act', el => {
     const parts = el.dataset.arg.split('|'), it = modItem(parts[0]), a = MOD_ACT[parts[1]];
     if (!it || !a) return;
@@ -1150,9 +1399,8 @@
     st.reason = (area === 'chat' && it.reason && MOD_ACT[parts[1]].needReason && F.MOD_REASONS.chat.indexOf(it.reason) >= 0) ? it.reason : null;
     const isNewChat = it.kind === 'chat-new';
     const lead = {
-      ok: it.kind === 'complaint' ? 'Жалоба будет закрыта, запись остаётся в ленте.' : isNewChat ? 'Чат будет открыт для участников. Автор получит уведомление.' : 'Запись будет опубликована в ленте. Автор получит уведомление.',
-      ret: it.kind === 'complaint' ? 'Запись будет скрыта из ленты и возвращена автору с причиной. Автор получит уведомление.' : isNewChat ? 'Чат вернётся автору с причиной и останется на проверке. Автор сможет исправить и отправить снова.' : 'Запись вернётся автору с причиной, в ленте её не будет. Автор сможет исправить и отправить снова.',
-      del: 'Запись будет удалена, автор получит уведомление с причиной. Действие записывается в журнал.',
+      ok: isNewChat ? 'Чат будет открыт для участников. Автор получит уведомление.' : 'Решение будет записано, автор получит уведомление.',
+      ret: isNewChat ? 'Чат вернётся автору с причиной и останется на проверке. Автор сможет исправить и отправить снова.' : 'Решение будет записано, автор получит уведомление с причиной.',
       hide: 'Сообщение будет скрыто для участников чата. Автор получит уведомление типа «Чаты встреч».',
       rm: 'Сообщение будет удалено, автор получит уведомление с причиной.',
       mute: 'Участник не сможет писать в чате на время, которое определяет группа админов. Он получит уведомление.',
@@ -1163,14 +1411,14 @@
     }[parts[1]];
     const reasons = a.needReason
       ? '<div class="cap" style="margin:8px 0 6px;font-weight:600">Причина</div><div class="con-reasons" role="group" aria-label="Причина">' +
-        F.MOD_REASONS[area === 'chat' ? 'chat' : 'feed'].map(r => '<button class="chip' + (st.reason === r ? ' on' : '') + '" data-act="p9-reason" data-arg="' + esc(r) + '">' + esc(r) + '</button>').join('') + '</div>' +
+        F.MOD_REASONS.chat.map(r => '<button class="chip' + (st.reason === r ? ' on' : '') + '" data-act="p9-reason" data-arg="' + esc(r) + '">' + esc(r) + '</button>').join('') + '</div>' +
         '<div class="con-field"><label for="p9-note">Комментарий автору (необязательно)</label><textarea class="textarea" id="p9-note" maxlength="200" style="min-height:64px" placeholder="Что исправить"></textarea></div>'
       : '';
-    dialog(lbl(a, it, parts[1]) + '?',
+    dialog(a.label + '?',
       '<div class="con-sheet-lead"><b>' + esc(MOD_KIND[it.kind]) + ': ' + esc(inf.who.name) + '</b><div class="cap" style="margin-top:2px">' + esc(inf.subj) + '</div></div>' +
       '<div class="cap" style="font-size:13.5px;line-height:1.5;color:var(--ink)">' + lead + '</div>' + reasons +
       '<div class="con-sheet-note">Как ' + esc(MOD_WHO[st.role].toLowerCase()) + '. Действие запишется в журнал с автором, временем и причиной.</div>',
-      lbl(a, it, parts[1]), 'p9-do', it.id + '|' + parts[1], { danger: !!a.danger });
+      a.label, 'p9-do', it.id + '|' + parts[1], { danger: !!a.danger });
     const ok = document.querySelector('.sheet [data-act="p9-do"]');
     if (ok && a.needReason && !st.reason) ok.setAttribute('disabled', 'disabled');
   });
@@ -1186,42 +1434,18 @@
     if (!it || !a || it.status !== 'pending') return;
     if (a.needReason && !st.reason) return;
     const note = val('p9-note'), inf = modInfo(it), who = MOD_WHO[st.role];
-    const isChat = it.area === 'chat', k = parts[1], isNewChat = it.kind === 'chat-new';
-    const after = k === 'ok' ? (it.kind === 'complaint' ? 'жалоба закрыта, запись остаётся' : isNewChat ? 'чат открыт' : 'опубликовано')
-      : k === 'ret' ? (it.kind === 'complaint' ? 'скрыто и возвращено автору' : isNewChat ? 'чат возвращён автору' : 'возвращено с причиной')
-      : k === 'del' ? 'удалено, автор уведомлён' : a.past.toLowerCase();
-    const before = isNewChat ? 'чат ждёт одобрения' : it.kind === 'complaint' || isChat ? 'жалоба в очереди' : 'на проверке';
+    const k = parts[1], isNewChat = it.kind === 'chat-new';
+    const after = k === 'ok' ? (isNewChat ? 'чат открыт' : 'решение записано') : k === 'ret' ? (isNewChat ? 'чат возвращён автору' : 'возвращено с причиной') : a.past.toLowerCase();
+    const before = isNewChat ? 'чат ждёт одобрения' : 'жалоба в очереди';
     const why = a.needReason ? st.reason + (note ? ' — ' + note : '') : '';
     let log = null;
     if (it.src === 'feed') {
-      /* запись ленты или чата участников: решение проходит через контракт S6, он же меняет статус в R1, R3, R4, R5, R6 и уведомляет автора */
+      /* жалоба на чат, сообщение или участника и новый чат участников: решение проходит через контракт S6, он же меняет статус в R5, R6 и уведомляет автора */
       log = F.moderationResolve(it.fkind, it.fid, FEED_ACT[k], why);
       if (!log) { st.reason = null; st.sel = null; D.closeSheet(); rerender(); D.toast('Запись уже решена'); return; }
     } else {
-      it.status = isChat ? 'done' : k === 'ok' ? 'approved' : k === 'ret' ? 'returned' : 'removed';
-      it.act = lbl(a, it, k); it.by = who; it.note = note; it.reasonPicked = a.needReason ? st.reason : (it.reason || '');
-      /* одобренные посты экспонентов и интро публикуются в ленту R1 (контракт FIX.feedPublish);
-         «вернуть» оставляет запись у автора (status returned), «удалить» — removed */
-      if (k === 'ok' && (it.kind === 'ad' || it.kind === 'intro') && typeof F.feedPublish === 'function') {
-        if (it.kind === 'ad') {
-          const ex = F.exhibitor(it.exh) || {};
-          const pk = ex.pack && F.pack ? F.pack(ex.pack) : null;
-          const paid = !!(pk && pk.posts && (pk.posts.company + pk.posts.person) > 0);
-          F.feedPublish({ kind: 'ad', author: { type: 'exhibitor', ref: it.exh }, subject: it.subject,
-            tags: it.tag ? [it.tag] : ['Решения для роста бизнеса'], text: it.text, link: 'H2/' + it.exh, paid: paid });
-        } else {
-          const tags = it.tags || [];
-          const pk2 = tags.indexOf('#запрос') >= 0 ? 'ask' : tags.indexOf('#ивент') >= 0 ? 'event' : 'intro';
-          const co = ((F.COMPANIES || []).filter(c => c.pid === it.person))[0];
-          F.feedPublish({ kind: pk2, author: { type: 'person', ref: it.person }, tags: tags, text: it.text,
-            link: co ? 'F12/' + co.id : null });
-        }
-      }
-      if (k === 'del' && (it.kind === 'ad' || it.kind === 'intro')) {
-        /* у ранее опубликованной записи (если такая уже была в ленте) — снять её */
-        const pid = it.kind === 'ad' ? it.feedId : null;
-        if (pid && typeof F.feedRemove === 'function') F.feedRemove(pid, why);
-      }
+      it.status = 'done';
+      it.act = a.label; it.by = who; it.note = note; it.reasonPicked = a.needReason ? st.reason : (it.reason || '');
     }
     const ae = F.opsAudit(who, a.past + ': ' + inf.subj, why, before, after);
     if (log) ae.t = log.time;                 // время в журнале консоли совпадает со временем решения в очереди
@@ -1229,7 +1453,7 @@
     st.reason = null; st.sel = null;
     D.closeSheet();
     rerender();
-    D.toast(k === 'ok' ? (isNewChat ? 'Чат открыт, автор уведомлён' : it.kind === 'complaint' ? 'Жалоба закрыта, запись остаётся' : 'Одобрено, автор уведомлён') : k === 'dismiss' ? 'Жалоба отклонена' : a.past + ', автор уведомлён');
+    D.toast(k === 'ok' ? (isNewChat ? 'Чат открыт, автор уведомлён' : 'Решение записано') : k === 'dismiss' ? 'Жалоба отклонена' : a.past + ', автор уведомлён');
   });
 
   /* ---------- P10 ИИ: режимы, лимиты, бюджет ---------- */
@@ -1739,56 +1963,87 @@
 
   /* ---------- P5: параметры правил волны 3 (реестр DEV-05, FIX.logic.params) ----------
      Значения меняются сразу для всех экранов (порядок каталога, пороги «Круга» и «Кто идёт», сборка пути); переопределения хранятся в FIX.PARAMS_OVR. */
+  /* [ключ, подпись, единица, минимум, максимум]: границы — столбец «диапазон» реестра DEV-05, раздел 1 (RW-ADM-03: границы и проверка значений);
+     у времени ЧЧ:ММ границы тоже время. Изменение действует сразу и пишется в журнал со значениями до и после. */
   const W3_PARAMS = [
-    ['daypart.morning_end', 'Конец утра (группа «Утро»)', 'время ЧЧ:ММ'],
-    ['daypart.evening_start', 'Начало вечера (группа «Вечер»)', 'время ЧЧ:ММ'],
-    ['circle.min_group', 'Порог «Круга»: меньше — предупреждение «мало участников»', 'человек'],
-    ['circle.scale_gap_min', 'Расхождение масштаба с открытыми данными, при котором вес снижается', 'диапазонов'],
-    ['attendance.min_visible', 'Порог «Кто идёт»: имена видны от стольких разрешивших', 'человек'],
-    ['attendance.avatars_max', 'Аватаров в стопке «Кто идёт»', 'штук'],
-    ['attendance.introduce_max', 'Людей в блоке «С кем познакомиться»', 'штук'],
-    ['catalog.rotation_min', 'Шаг вращения равных компаний в каталоге КипяТОЛК', 'минут'],
-    ['path.items_day_max', 'Пунктов в день, не больше', 'штук'],
-    ['path.balanced', 'Деловых пунктов в варианте «Баланс»', 'штук'],
-    ['path.max_business', 'Деловых пунктов в варианте «Максимум бизнеса»', 'штук'],
-    ['path.leisure_business_max', 'Деловых пунктов в варианте «Отдых и семья»', 'штук'],
-    ['path.other_ticket_max_share_pct', 'Доля группы «С другим билетом» в списке дня', '%'],
-    ['path.gap_show_min', 'Показывать промежуток между пунктами от', 'минут'],
-    ['path.buffer_min', 'Запас между соседними пунктами', 'минут'],
-    ['path.travel_unknown_min', 'Переезд, если связи между залами нет', 'минут'],
-    ['path.alternatives_max', 'Вариантов замены пункта, до', 'штук'],
-    ['path.stand_min', 'Время на стенд', 'минут']
+    ['daypart.morning_end', 'Конец утра (группа «Утро»)', 'время ЧЧ:ММ', '10:00', '14:00'],
+    ['daypart.evening_start', 'Начало вечера (группа «Вечер»)', 'время ЧЧ:ММ', '16:00', '20:00'],
+    ['circle.min_group', 'Порог «Круга»: меньше — предупреждение «мало участников»', 'человек', 3, 50],
+    ['circle.scale_gap_min', 'Расхождение масштаба с открытыми данными, при котором вес снижается', 'диапазонов', 1, 5],
+    ['attendance.min_visible', 'Порог «Кто идёт»: имена видны от стольких разрешивших', 'человек', 3, 20],
+    ['attendance.avatars_max', 'Аватаров в стопке «Кто идёт»', 'штук', 1, 12],
+    ['attendance.introduce_max', 'Людей в блоке «С кем познакомиться»', 'штук', 1, 6],
+    ['catalog.rotation_min', 'Шаг вращения равных компаний в каталоге КипяТОЛК', 'минут', 15, 240],
+    ['path.items_day_max', 'Пунктов в день, не больше', 'штук', 3, 12],
+    ['path.balanced', 'Деловых пунктов в варианте «Баланс»', 'штук', 3, 12],
+    ['path.max_business', 'Деловых пунктов в варианте «Максимум бизнеса»', 'штук', 3, 12],
+    ['path.leisure_business_max', 'Деловых пунктов в варианте «Отдых и семья»', 'штук', 0, 6],
+    ['path.other_ticket_max_share_pct', 'Доля группы «С другим билетом» в списке дня', '%', 0, 40],
+    ['path.gap_show_min', 'Показывать промежуток между пунктами от', 'минут', 10, 60],
+    ['path.buffer_min', 'Запас между соседними пунктами', 'минут', 0, 30],
+    ['path.travel_unknown_min', 'Переезд, если связи между залами нет', 'минут', 0, 60],
+    ['path.alternatives_max', 'Вариантов замены пункта, до', 'штук', 3, 5],
+    ['path.stand_min', 'Время на стенд', 'минут', 5, 60]
   ];
-  const w3Row = ([key, label, unit]) => {
+  const W4_PARAMS = [
+    ['meet.reason_max_chars', 'Причина заявки на встречу, знаков не больше', 'знаков', 100, 500],
+    ['meet.hold_sec', 'Мягкое удержание окна при открытии заявки', 'секунд', 30, 300],
+    ['meet.outbound_pending_max', 'Исходящих ожидающих заявок, не больше', 'штук', 1, 20],
+    ['meet.inbound_confirmed_per_day', 'Входящих подтверждённых встреч в день, не больше', 'штук', 1, 10],
+    ['meet.same_recipient_per_day', 'Заявок одному адресату в день', 'штук', 1, 3],
+    ['meet.after_decline_pause_h', 'Пауза после отказа', 'часов', 0, 72],
+    ['meet.coffee.response_min', 'Срок ответа на «Предложить кофе»', 'минут', 5, 30],
+    ['meet.noshow.demotion_h', 'Понижение в подсказках после неявки', 'часов', 0, 72],
+    ['buyer.meetings_commitment', 'Встреч у приглашённого покупателя', 'встреч', 1, 40],
+    ['feed.posts_per_day', 'Записей участника в сутки', 'штук', 1, 10],
+    ['feed.tags_max', 'Тегов в записи', 'штук', 1, 5],
+    ['feed.diversity.author_run_max', 'Записей подряд от одного автора в потоке', 'штук', 1, 5],
+    ['feed.event_visible_min', 'Сколько запись-событие остаётся в потоке после начала', 'минут', 15, 240],
+    ['moderation.sla_min', 'Срок ответа модератора на жалобу и проверку записи', 'минут', 5, 60]
+  ];
+  /* параметры пилотов волны 5 (DEV-05, разделы 10 и 11): показываются на экране P17 «Пилоты» */
+  const W5_PARAMS = [
+    ['points.day_cap', 'Итоговый предел баллов в сутки', 'баллов', 30, 500],
+    ['points.insight_saves_min', 'Сколько людей должны сохранить инсайт, чтобы автор получил баллы', 'человек', 2, 10],
+    ['gather.min_confirmed', '«Собрать стол»: подтверждений для брони стола', 'человек', 1, 8],
+    ['gather.max_invitees', '«Собрать стол»: приглашённых, не больше', 'человек', 1, 8],
+    ['gather.book_before_min', '«Собрать стол»: бронь за столько минут до начала', 'минут', 15, 180]
+  ];
+  const ALL_PARAMS = W3_PARAMS.concat(W4_PARAMS, W5_PARAMS);
+  const w3Row = ([key, label, unit, lo, hi]) => {
     const v = F.logic.params.get(key), def = F.logic.params.DEFAULTS[key], changed = JSON.stringify(v) !== JSON.stringify(def);
-    return '<tr><td>' + esc(label) + '<div class="kbc-ref">' + esc(key) + '</div></td><td class="num"><b>' + esc(String(v)) + '</b> <span class="cap">' + esc(unit) + '</span>' +
+    return '<tr><td>' + esc(label) + '<div class="kbc-ref">' + esc(key) + ' · от ' + esc(String(lo)) + ' до ' + esc(String(hi)) + '</div></td><td class="num"><b>' + esc(String(v)) + '</b> <span class="cap">' + esc(unit) + '</span>' +
       (changed ? '<div class="kbc-ref">по умолчанию ' + esc(String(def)) + '</div>' : '') + '</td>' +
       '<td><button class="btn btn-ghost btn-sm" data-act="p5w3-edit" data-arg="' + esc(key) + '">Изменить</button></td></tr>';
   };
+  const paramTable = list => '<div class="acc-panel" style="padding:4px 14px;overflow-x:auto"><table class="c-table con-ptbl"><thead><tr><th>Параметр</th><th>Значение</th><th></th></tr></thead><tbody>' +
+    list.map(w3Row).join('') + '</tbody></table></div>';
   const w3Block = () => '<div class="sec-title">Параметры правил · волна 3</div>' +
-    '<div class="cap" style="margin-bottom:8px">Реестр DEV-05. Значение действует сразу: порядок каталога, пороги «Круга» и «Кто идёт», сборка пути.</div>' +
-    '<div class="acc-panel" style="padding:4px 14px;overflow-x:auto"><table class="c-table con-ptbl"><thead><tr><th>Параметр</th><th>Значение</th><th></th></tr></thead><tbody>' +
-    W3_PARAMS.map(w3Row).join('') + '</tbody></table></div>';
+    '<div class="cap" style="margin-bottom:8px">Реестр DEV-05. Значение действует сразу: порядок каталога, пороги «Круга» и «Кто идёт», сборка пути.</div>' + paramTable(W3_PARAMS);
+  const w4Block = () => '<div class="sec-title" id="p5-w4">Параметры правил · волна 4</div>' +
+    '<div class="cap" style="margin-bottom:8px">Встречи, лента и модерация (RW-ADM-03). Границы из реестра DEV-05; значение вне границ не сохраняется. Действует сразу: лимиты заявок, срок ответа модератора, число записей в сутки.</div>' + paramTable(W4_PARAMS);
   D.action('p5w3-edit', el => {
-    const row = W3_PARAMS.filter(x => x[0] === el.dataset.arg)[0];
+    const row = ALL_PARAMS.filter(x => x[0] === el.dataset.arg)[0];
     if (!row) { return; }
     const cur = F.logic.params.get(row[0]);
     dialog('Изменить параметр',
-      '<div class="con-sheet-lead"><b>' + esc(row[1]) + '</b></div><div class="cap">' + esc(row[0]) + ' · сейчас ' + esc(String(cur)) + ' ' + esc(row[2]) + '</div>' +
+      '<div class="con-sheet-lead"><b>' + esc(row[1]) + '</b></div><div class="cap">' + esc(row[0]) + ' · сейчас ' + esc(String(cur)) + ' ' + esc(row[2]) + ' · допустимо от ' + esc(String(row[3])) + ' до ' + esc(String(row[4])) + '</div>' +
       '<div class="field" style="margin-top:10px"><input class="input" id="p5w3-v" type="text" inputmode="' + (typeof cur === 'number' ? 'numeric' : 'text') + '" value="' + esc(String(cur)) + '" aria-label="Новое значение">' +
       '<div class="u4-err" id="p5w3-v-err"></div></div><div class="con-sheet-note">Изменение запишется в журнал со значениями до и после.</div>',
       'Сохранить', 'p5w3-save', row[0]);
   });
   D.action('p5w3-save', el => {
-    const key = el.dataset.arg, row = W3_PARAMS.filter(x => x[0] === key)[0];
+    const key = el.dataset.arg, row = ALL_PARAMS.filter(x => x[0] === key)[0];
     if (!row) { return; }
     const cur = F.logic.params.get(key), raw = val('p5w3-v');
     let next;
     if (typeof cur === 'number') {
       next = Number(raw.replace(',', '.'));
-      if (raw === '' || !isFinite(next) || next < 0) { setErr('p5w3-v', 'Введите число, не меньше нуля'); return; }
+      if (raw === '' || !isFinite(next) || Math.floor(next) !== next) { setErr('p5w3-v', 'Введите целое число от ' + row[3] + ' до ' + row[4]); return; }
+      if (next < row[3] || next > row[4]) { setErr('p5w3-v', 'Значение вне границ: от ' + row[3] + ' до ' + row[4]); return; }
     } else {
       if (!/^[0-2][0-9]:[0-5][0-9]$/.test(raw)) { setErr('p5w3-v', 'Введите время в формате ЧЧ:ММ'); return; }
+      if (raw < row[3] || raw > row[4]) { setErr('p5w3-v', 'Время вне границ: от ' + row[3] + ' до ' + row[4]); return; }
       next = raw;
     }
     F.logic.params.set(key, next);
@@ -1796,6 +2051,48 @@
     D.closeSheet();
     rerender();
     D.toast('Параметр сохранён: ' + next);
+  });
+
+  /* ---------- P5: демо-часы (W4-A) ----------
+     Сдвиг «сейчас» для проверки сроков: заявки на встречу истекают по таблице meet.response.*,
+     «Свободен сейчас» гаснет по времени, записи ленты устаревают. Пишет FIX.NOW и PATH_NOW,
+     затем прогоняет FIX.S4.tick — истечения применяются сразу. «Вернуть» — к началу демо (27.02 11:10). */
+  function clockNow() { return F.NOW ? F.NOW.day + ' ' + F.NOW.time : ''; }
+  function clockDateLong(day) {
+    var dl = F.PPL && F.PPL.dayLong ? F.PPL.dayLong(day) : day;
+    return /\.03$/.test(day) ? dl.replace('февраля', 'марта') : dl;
+  }
+  function shiftClock(min) {
+    const T = F.logic && F.logic.time;
+    if (!T || !F.NOW) { return false; }
+    const a = T.abs(F.NOW.day, F.NOW.time) + min;
+    if (a < T.abs('25.02', '00:00') || a >= T.abs('02.03', '00:00')) { return false; }
+    const p = T.parse(a);
+    F.NOW.day = p.day; F.NOW.time = p.time; F.NOW.dateLong = clockDateLong(p.day);
+    if (F.PATH_NOW) { F.PATH_NOW.day = p.day; F.PATH_NOW.time = p.time; }
+    return true;
+  }
+  const clockBlock = () => '<div class="sec-title">Демо-часы</div>' +
+    '<div class="acc-panel"><div class="cap" style="margin-bottom:8px">Сдвиг «сейчас» для проверки сроков: заявки на встречу истекают по таблице meet.response.*, «Свободен сейчас» гаснет по времени, записи ленты устаревают. Часы меняют FIX.NOW и PATH_NOW, затем прогоняется FIX.S4.tick.</div>' +
+    '<div class="cap" style="margin-bottom:8px">Сейчас: <b>' + esc(clockNow()) + '</b></div>' +
+    '<div style="display:flex;gap:8px;flex-wrap:wrap">' +
+    '<button class="btn btn-secondary btn-sm" data-act="p5-clock" data-arg="15">+15 минут</button>' +
+    '<button class="btn btn-secondary btn-sm" data-act="p5-clock" data-arg="60">+1 час</button>' +
+    '<button class="btn btn-secondary btn-sm" data-act="p5-clock" data-arg="1440">+1 день</button>' +
+    '<button class="btn btn-ghost btn-sm" data-act="p5-clock" data-arg="reset">Вернуть</button></div></div>';
+  D.action('p5-clock', el => {
+    const a = el.dataset.arg;
+    if (a === 'reset') {
+      if (F.NOW) { F.NOW.day = '27.02'; F.NOW.time = '11:10'; F.NOW.dateLong = clockDateLong('27.02'); }
+      if (F.PATH_NOW) { F.PATH_NOW.day = '27.02'; F.PATH_NOW.time = '11:10'; }
+    } else if (!shiftClock(parseInt(a, 10))) {
+      D.toast('Демо-часы: выход за пределы фестиваля (25.02–01.03)');
+      return;
+    }
+    try { F.S4 && F.S4.tick(); } catch (e) {}
+    audit('Администратор', 'Демо-часы сдвинуты', a === 'reset' ? 'сброс к началу демо' : '+' + a + ' мин', '', clockNow());
+    rerender();
+    D.toast('Демо-часы: ' + clockNow());
   });
 
 
@@ -1925,9 +2222,271 @@
     if (!info) { return; }
     const was = F.logic.flags.get(k);
     F.logic.flags.set(k, !was);
+    if (F.GATHER) { try { F.GATHER.sync(); } catch (e) { /* пункты столов в пути подстраиваются под флаг; сбой не должен ломать переключение */ } }
     audit('Администратор', 'Флаг функции «' + info[0] + '»', '', was ? 'включено' : 'выключено', was ? 'выключено' : 'включено');
     D.closeSheet();
     rerender();
     D.toast(info[0] + ': ' + (was ? 'выключено' : 'включено'));
   });
+  /* ================= W4-C: метрики, события, кодекс и согласия (RW-ADM-03, 06, 07) ================= */
+
+  /* ---------- метрики по DEV-07: буфер событий FIX.S4.track, состояния встреч и ленты, стартовые данные демо ---------- */
+  /* Каждая плитка: значение, ориентир и порог тревоги из таблицы MET DEV-07; источник — «события и состояния демо» или «стартовые данные демо».
+     Числа когорты фестиваля (воронка, подтверждённые дни, установки на экран «Домой») — стартовые данные, остальное считается из состояния. */
+  const BASE_COHORT = { dayConfirmedPct: 68, installs: 912, phoneLogins: 1620, codexV10: 1412, consents: { pd: 1620, profile: 1470, scan: 1233, notify: 1388, club: 346 } };
+  function metrics4() {
+    const S4 = F.S4, L = F.logic, now = L.time.now();
+    const fn = L.meet.funnel(S4.meet), ms = L.moderation.stats(S4.feed, now), OF = F.ONB_FUNNEL;
+    const active = F.PEOPLE.length + 1;
+    const pct = (a, b) => (b ? Math.round(a / b * 1000) / 10 : null);
+    const ru = v => (v === null || v === undefined ? '—' : String(v).replace('.', ','));
+    const evs = name => L.track.list(S4.track, { name: name });
+    const rows = [];
+    const add = (id, name, value, text, target, status, src) => rows.push({ id: id, name: name, value: value, text: text, target: target, status: status, src: src });
+    const by = (v, okF, badF) => (v === null ? 'none' : (okF(v) ? 'ok' : (badF(v) ? 'bad' : 'warn')));
+    const dayStart = Math.floor(now / 1440) * 1440;
+
+    const m1 = pct(OF.steps[OF.steps.length - 1].v, OF.steps[0].v);
+    add('MET-01', 'От входа до принятого пути', m1, ru(m1) + '%', 'ориентир 60%, тревога ниже 45%', by(m1, v => v >= 60, v => v < 45), 'стартовые данные демо');
+    add('MET-04', 'Подтверждённые дни к 26.02', BASE_COHORT.dayConfirmedPct, BASE_COHORT.dayConfirmedPct + '%', 'ориентир 70%, тревога ниже 55%',
+      by(BASE_COHORT.dayConfirmedPct, v => v >= 70, v => v < 55), 'стартовые данные демо');
+    const answered = fn.accepted + fn.declined + fn.expired, m6 = pct(fn.accepted, answered);
+    add('MET-06', 'Принятые заявки на встречи', m6, ru(m6) + '%', 'ориентир не меньше 50%, тревога ниже 40%', by(m6, v => v >= 50, v => v < 40), 'состояние встреч демо');
+    const m7 = fn.medianResponseMin;
+    add('MET-07', 'Медиана времени ответа на заявку', m7, m7 === null ? '—' : m7 + ' мин', 'ориентир не больше 30 минут, тревога выше 45', by(m7, v => v <= 30, v => v > 45), 'состояние встреч демо');
+    const m8 = Math.round(fn.held / active * 100) / 100;
+    add('MET-08', 'Встреч на участника', m8, ru(m8), 'ориентир не меньше 3 к концу фестиваля', 'none', 'состояние встреч демо');
+    /* доля «Полезно» считается среди встреч, по которым уже есть итог хотя бы от одного участника (MET-09) */
+    const withOut = S4.meet.meetings.filter(m => Object.keys(m.outcomes || {}).length > 0);
+    const usefulN = withOut.filter(m => Object.keys(m.outcomes).some(k => m.outcomes[k] && m.outcomes[k].verdict === 'useful')).length;
+    const m9 = pct(usefulN, withOut.length);
+    add('MET-09', 'Встречи с итогом «Полезно»', m9, ru(m9) + (m9 === null ? '' : '%'), 'ориентир не меньше 70%, тревога ниже 55%', by(m9, v => v >= 70, v => v < 55), 'состояние встреч демо: итогов ' + withOut.length);
+    const todayPosts = S4.feed.posts.filter(p => p.authorKind === 'participant' && p.state === 'published' && typeof p.createdAt === 'number' && p.createdAt >= dayStart).length;
+    const m12 = Math.round(todayPosts / active * 1000) / 10;
+    add('MET-12', 'Записей ленты на 100 человек в день', m12, ru(m12), 'ориентир не меньше 5, тревога ниже 3', by(m12, v => v >= 5, v => v < 3), 'состояние ленты демо');
+    const views = evs('feed_post_viewed').length;
+    const flags = evs('feed_post_action').filter(e => e.props && (e.props.action === 'report' || e.props.action === 'hide')).length;
+    const m13 = views ? Math.round(flags / views * 1000) / 10 : null;
+    add('MET-13', 'Жалобы и скрытия на 100 показов', m13, ru(m13), 'ориентир не больше 1, тревога выше 2', by(m13, v => v <= 1, v => v > 2), 'события этого сеанса: показов ' + views);
+    const m14 = pct(BASE_COHORT.installs, BASE_COHORT.phoneLogins);
+    add('MET-14', 'Установки на экран «Домой» среди входивших с телефона', m14, ru(m14) + '%', 'ориентир не меньше 50%, тревога ниже 35%', by(m14, v => v >= 50, v => v < 35), 'стартовые данные демо');
+    const m19 = ms.decided ? pct(ms.slaMet, ms.decided) : null;
+    add('MET-19', 'Решения модератора в срок', m19, (m19 === null ? '—' : ru(m19) + '%') + ' · просрочено ' + ms.overdue,
+      'срок ' + L.params.get('moderation.sla_min') + ' минут; любая просрочка подсвечивается', ms.overdue ? 'bad' : (m19 === null ? 'none' : 'ok'), 'очередь модерации демо');
+    return rows;
+  }
+  F.metrics4 = metrics4;
+  const STATUS_LBL = { ok: 'в норме', warn: 'ниже ориентира', bad: 'тревога', none: 'без порога' };
+  function metricsPanel() {
+    const rows = metrics4();
+    return '<div class="sec-title" id="p4-met" style="margin-top:16px">Метрики (DEV-07)</div>' +
+      '<div class="cap" style="margin-bottom:8px">Считаются по событиям этого сеанса, состояниям встреч, ленты и модерации и по стартовым данным демо; ориентиры и пороги — таблица MET в DEV-07.</div>' +
+      '<div class="met-grid">' + rows.map(r =>
+        '<div class="met-tile met-' + r.status + '" data-met="' + r.id + '"><div class="met-id">' + r.id + ' · ' + STATUS_LBL[r.status] + '</div>' +
+        '<div class="met-val">' + esc(r.text) + '</div><div class="met-name">' + esc(r.name) + '</div>' +
+        '<div class="cap">' + esc(r.target) + '</div><div class="cap met-src">' + esc(r.src) + '</div></div>').join('') + '</div>';
+  }
+
+  /* ---------- кодекс и согласия: версии, принявшие, повторное принятие (RW-ADM-07) ---------- */
+  function codexBlock() {
+    const cx = F.CODEX_V4 || { version: '1.0', date: '', pending: null }, me = F.ME.codeAccepted || {};
+    const cur = cx.version, pend = cx.pending;
+    const acc10 = BASE_COHORT.codexV10 + (me.version === '1.0' ? 1 : 0);
+    const accNew = pend ? (me.version === pend ? 1 : 0) : 0;
+    const total = BASE_COHORT.phoneLogins;
+    const vrows = [['' + cur, cx.date || '—', pend ? 'принята, ждёт новую версию' : 'действует', acc10, pend ? 'нужно повторное принятие: ' + (acc10 - accNew) : 'повторное принятие не нужно']];
+    if (pend) vrows.push([pend, 'демо', 'ожидает принятия', accNew, 'приняли ' + accNew + ' из ' + acc10]);
+    const vt = '<div class="acc-panel" style="padding:4px 14px;overflow-x:auto"><table class="c-table con-ptbl" id="p5-codex-tbl"><thead><tr><th>Версия</th><th>Дата</th><th>Состояние</th><th class="num">Приняли</th><th>Повторное принятие</th></tr></thead><tbody>' +
+      vrows.map(r => '<tr><td><b>' + esc(r[0]) + '</b></td><td>' + esc(r[1]) + '</td><td>' + esc(r[2]) + '</td><td class="num">' + fmt(r[3]) + ' из ' + fmt(total) + '</td><td class="cap">' + esc(r[4]) + '</td></tr>').join('') +
+      '</tbody></table></div>';
+    const crows = (F.CONSENTS || []).map(c => '<tr><td>' + esc(c.title) + '</td><td class="cap">' + esc(c.ver || 'версия не названа') + '</td><td class="num">' + fmt(BASE_COHORT.consents[c.id] || 0) + ' из ' + fmt(total) + '</td></tr>').join('');
+    const ct = '<div class="acc-panel" style="padding:4px 14px;overflow-x:auto"><table class="c-table con-ptbl"><thead><tr><th>Согласие</th><th>Редакция документа</th><th class="num">Дали согласие</th></tr></thead><tbody>' + crows + '</tbody></table></div>';
+    const who = F.PEOPLE.slice(0, 6).map((p, i) => '<tr><td>' + esc(p.name) + '</td><td>' + esc(cur) + '</td><td class="cap">' + (12 + i) + '.02.2027</td></tr>').join('') +
+      '<tr><td>' + esc(F.ME.name) + ' (демо-участник)</td><td>' + esc(me.version || '—') + '</td><td class="cap">' + esc(me.at || '—') + '</td></tr>';
+    const wt = '<div class="acc-panel" style="padding:4px 14px;overflow-x:auto"><div class="cap" style="margin:8px 0 4px">Принявшие по версиям: первые записи списка (демо-данные), полный список выгружается по запросу</div><table class="c-table con-ptbl"><thead><tr><th>Участник</th><th>Версия</th><th>Принята</th></tr></thead><tbody>' + who + '</tbody></table></div>';
+    return '<div class="sec-title" id="p5-codex">Кодекс и согласия</div>' +
+      '<div class="cap" style="margin-bottom:8px">Версии кодекса участника, число принявших и повторное принятие при выходе новой версии (RW-ADM-07, RW-LEG-01). Переключатель новой версии — в блоке «Флаги функций» ниже.</div>' +
+      vt + '<div style="margin:10px 0 6px;display:flex;gap:8px;flex-wrap:wrap"><button class="btn btn-secondary btn-sm" data-act="p5-codexreq">' +
+      (pend ? 'Отменить повторное принятие' : 'Запросить повторное принятие') + '</button></div>' + ct + wt;
+  }
+
+  /* ---------- P16 События (демо): буфер аналитики, счётчики, сверка масштаба «Круга», оповещения модератору ---------- */
+  const evTime = ts => F.logic.time.parse(ts).day + ' ' + F.logic.time.parse(ts).time;
+  const evProps = p => Object.keys(p || {}).map(k => k + '=' + (Array.isArray(p[k]) ? p[k].join(',') : p[k])).join(' · ');
+  D.register('P16', {
+    tab: null,
+    meta: {
+      title: 'P16 · События (демо)',
+      role: 'Команда организатора, инженер данных',
+      fr: ['RW-ADM-06', 'RW-CIRC-04', 'RW-PROF-09', 'RW-FEED-08'],
+      ac: ['AC-ADM-06'],
+      what: [
+        'Буфер событий аналитики FIX.S4.track: последние события с кодами свойств, счётчики по именам, размер буфера, вытеснено и отклонено (неизвестное имя, персональные данные).',
+        'Сверка масштаба в «Круге»: у кого включён показ масштаба, на сколько диапазонов расходится заявленное с открытыми данными по ИНН и какой вес записи в фильтре; диапазоны и оценки не показываются.',
+        'Оповещения дежурному модератору о просроченных элементах очереди (по одному на элемент).'
+      ],
+      rules: [
+        'В событиях нет имён, телефонов, почты и текстов (DEV-07, A2, A7); неизвестное имя события отклоняется и считается.',
+        'Диапазон выручки видит только сам участник: консоль получает размер расхождения и вес записи в «Круге» (D-47, D-76).',
+        'Вес записи со сверкой «два диапазона и больше» снижается вдвое (circle.scale_gap_min), плашек «проверено» нет (D-39).'
+      ],
+      depends: ['D-39', 'D-47', 'D-76', 'RW-ADM-06']
+    },
+    html() {
+      try { F.S4.tick(); } catch (e) { /* пересчёт сроков — лучшее усилие */ }
+      const S4 = F.S4, L = F.logic, st = L.track.stats(S4.track), counts = L.track.counts(S4.track);
+      const names = Object.keys(counts).sort((a, b) => counts[b] - counts[a] || (a < b ? -1 : 1));
+      const recent = L.track.list(S4.track, { limit: 25 }).reverse();
+      const tiles = '<div class="stat-tiles four" style="margin-bottom:14px">' +
+        '<div class="stat-tile"><span class="num">' + st.size + '</span><span class="lbl">событий в буфере из ' + st.max + '</span></div>' +
+        '<div class="stat-tile"><span class="num">' + st.total + '</span><span class="lbl">принято за сеанс</span></div>' +
+        '<div class="stat-tile"><span class="num">' + st.evicted + '</span><span class="lbl">вытеснено из буфера</span></div>' +
+        '<div class="stat-tile"><span class="num">' + (st.rejected.unknown_event + st.rejected.pii_found) + '</span><span class="lbl">отклонено: имя или данные</span></div></div>';
+      const cnt = '<div class="acc-panel" style="padding:4px 14px;overflow-x:auto"><table class="c-table con-evtbl" id="p16-counts"><thead><tr><th>Событие</th><th>Код</th><th class="num">Сколько</th></tr></thead><tbody>' +
+        (names.length ? names.slice(0, 16).map(n => '<tr><td>' + esc(n) + '</td><td class="cap">AE-' + esc(String((L.track.AE[n] || {}).id || '').replace(/^AE-/, '')) + '</td><td class="num">' + counts[n] + '</td></tr>').join('')
+          : '<tr><td colspan="3" class="cap">Событий пока нет: откройте ленту, заявку на встречу или оставьте жалобу.</td></tr>') + '</tbody></table></div>';
+      const rec = '<div class="acc-panel" style="padding:4px 14px;overflow-x:auto"><table class="c-table con-evtbl" id="p16-recent"><thead><tr><th>Время</th><th>Событие</th><th>Свойства</th></tr></thead><tbody>' +
+        (recent.length ? recent.map(e => '<tr><td class="cap">' + esc(evTime(e.ts)) + '</td><td>' + esc(e.name) + '</td><td class="cap">' + esc(evProps(e.props) || '—') + '</td></tr>').join('')
+          : '<tr><td colspan="3" class="cap">Буфер пуст.</td></tr>') + '</tbody></table></div>';
+      /* сверка масштаба: только участники с включённым показом и оценкой открытых данных; диапазон и оценка не выводятся */
+      const min = L.params.get('circle.scale_gap_min');
+      const circ = F.PEOPLE.map(p => ({ p: p, prof: L.profileOf(p.id) })).filter(x => x.prof && x.prof.showScale && x.prof.scaleGap !== undefined);
+      const me = L.profileOf('me');
+      const crow = x => '<tr><td>' + esc(x.p.name) + '</td><td class="num">' + x.prof.scaleGap + '</td><td>' + (x.prof.scaleGap >= min ? '×0,5 · ниже в списке «Круга»' : '×1') + '</td></tr>';
+      const meRow = me && me.scaleGap !== undefined ? '<tr><td>' + esc(F.ME.name) + ' (демо-участник)</td><td class="num">' + me.scaleGap + '</td><td>' + (me.scaleGap >= min ? 'подсказка «Уточните масштаб»' : '×1') + '</td></tr>' : '';
+      const low = circ.filter(x => x.prof.scaleGap >= min).length + (me && me.scaleGap >= min ? 1 : 0);
+      const cir = '<div class="acc-panel" style="padding:4px 14px;overflow-x:auto"><div class="cap" style="margin:8px 0 4px">Порог расхождения: ' + min + ' ' + D.plural(min, ['диапазон', 'диапазона', 'диапазонов']) +
+        ' · вес снижен у ' + low + ' из ' + (circ.length + (meRow ? 1 : 0)) + ' сверенных. Диапазоны и оценки не показываются.</div>' +
+        '<table class="c-table con-evtbl" id="p16-circle"><thead><tr><th>Участник</th><th class="num">Расхождение, диапазонов</th><th>Вес в «Круге»</th></tr></thead><tbody>' + meRow + circ.map(crow).join('') + '</tbody></table></div>';
+      const al = (S4.alerts || []);
+      const alt = '<div class="acc-panel" style="padding:8px 14px"><div class="cap">' + (al.length ? 'Оповещений дежурному о просрочке: ' + al.length + '. ' +
+        al.slice(-5).reverse().map(a => esc(a.itemId) + ' (просрочено на ' + a.overdueMin + ' мин)').join('; ') + '.' : 'Просроченных элементов очереди с оповещением нет.') + '</div></div>';
+      const main = tiles + '<div class="sec-title" style="margin-top:0">Счётчики по именам событий</div>' + cnt +
+        '<div class="sec-title">Последние события</div>' + rec +
+        '<div class="sec-title" id="p16-circ">Сверка масштаба в «Круге» (RW-PROF-09)</div>' + cir +
+        '<div class="sec-title">Оповещения модератору</div>' + alt;
+      const right = '<div class="sec-title" style="margin-top:0">Что здесь</div>' +
+        '<div class="cap">Буфер аналитики живёт в памяти демо и не уходит за пределы страницы: внешних запросов нет (A9). Имена событий — словарь DEV-07 (62 события), свойства — коды.</div>' +
+        '<div class="banner" style="margin-top:12px">' + icon('lock') + '<div class="cap">В событиях нет имён, телефонов, почты и текстов; найденные персональные данные удаляют событие целиком.</div></div>';
+      return consoleShell('P16', 'События (демо)', 'буфер аналитики, сверка масштаба, оповещения', main, right);
+    }
+  });
+  /* ================= W5: консоль «Пилоты» (баллы и «Собрать стол») ================= */
+  /* P17 видна всегда: параметры, журнал начислений, лог защиты от накруток, рейтинг, заглушка про правила стимулирующего мероприятия (RW-PTS-04).
+     Флаги переключаются здесь и на P15; при выключенном флаге интерфейс участника функции не показывает. */
+  const GUARD_REASON = {
+    repeat_pair: 'Повторная встреча пары в тот же день', self: 'Отклик самому себе', same_device: 'Тот же аккаунт или устройство',
+    duplicate_object: 'Повторная отметка на тот же объект', not_both_useful: 'Не оба участника отметили «Полезно»',
+    not_enough_savers: 'Инсайт сохранили меньше нужного числа людей', kind_cap: 'Предел вида начислений за сутки',
+    day_cap: 'Общий предел начислений за сутки', capped: 'Предел начислений', forbidden: 'Функция выключена флагом', validation_failed: 'Не хватает данных события'
+  };
+  const RULE_KINDS = ['meeting_useful', 'request_helped', 'session_rated', 'qr_checkin', 'insight_saved'];
+  const ptsName = id => (F.POINTS ? F.POINTS.nameOf(id) : id);
+  const ptsKind = k => { const r = F.logic.points.describe().rows.filter(x => x.kind === k)[0]; return r ? r.title : (k === 'redeem' ? 'Получение мерча' : k); };
+  const ptsWhen = at => { const p = F.logic.time.parse(at); return p.day + ' ' + p.time; };
+  const pilotFlag = (flag, label) => {
+    const on = F.logic.flags.get(flag);
+    return '<div class="toggle-row"><div><div class="tr-title" style="font-weight:500;font-size:14px">' + esc(label) + '</div><div class="cap">' + (on ? 'включено: функция видна участникам' : 'выключено: участники функцию не видят') + '</div></div>' +
+      sw('p15-flag', flag, on, label) + '</div>';
+  };
+  function pointsBlock() {
+    const on = F.logic.flags.get('points_pilot'), led = F.S4.ledger, all = led.entries.slice().sort((a, b) => (b.at - a.at) || (b.seq - a.seq)).slice(0, 14);
+    const info = F.logic.points.describe();
+    const rules = '<div class="acc-panel" style="padding:4px 14px;overflow-x:auto"><table class="c-table con-ptbl" id="p17-rules"><thead><tr><th>Вид начисления</th><th class="num">Баллов</th><th class="num">Предел в сутки</th><th></th></tr></thead><tbody>' +
+      info.rows.map(r => '<tr><td>' + esc(r.title) + '<div class="kbc-ref">points.rules.' + esc(r.kind) + '</div></td><td class="num"><b>' + r.pts + '</b></td><td class="num"><b>' + r.cap + '</b></td>' +
+        '<td><button class="btn btn-ghost btn-sm" data-act="p17-rule-edit" data-arg="' + esc(r.kind) + '">Изменить</button></td></tr>').join('') + '</tbody></table></div>';
+    const ledger = '<div class="acc-panel" style="padding:4px 14px;overflow-x:auto"><table class="c-table con-evtbl" id="p17-ledger"><thead><tr><th>Время</th><th>Участник</th><th>Событие</th><th class="num">Баллы</th><th>Источник</th></tr></thead><tbody>' +
+      (all.length ? all.map(e => '<tr><td class="cap">' + esc(ptsWhen(e.at)) + '</td><td>' + esc(ptsName(e.personId)) + '</td><td>' + esc(ptsKind(e.kind)) + '</td><td class="num">' + (e.delta > 0 ? '+' : '') + e.delta + '</td><td class="cap">' + esc(e.source || '') + '</td></tr>').join('')
+        : '<tr><td colspan="5" class="cap">Журнал пуст' + (on ? '.' : ': флаг выключен, начислений нет.') + '</td></tr>') + '</tbody></table></div>';
+    const log = F.POINTS ? F.POINTS.log() : [];
+    const guard = '<div class="acc-panel" style="padding:4px 14px;overflow-x:auto"><table class="c-table con-evtbl" id="p17-guard"><thead><tr><th>Время</th><th>Участник</th><th>Событие</th><th>Причина отказа</th></tr></thead><tbody>' +
+      (log.length ? log.slice(0, 12).map(x => '<tr><td class="cap">' + esc(ptsWhen(x.at)) + '</td><td>' + esc(ptsName(x.personId)) + '</td><td>' + esc(ptsKind(x.kind)) + '</td><td>' + esc(GUARD_REASON[x.reason] || x.reason) + '</td></tr>').join('')
+        : '<tr><td colspan="4" class="cap">Срабатываний защиты пока нет.</td></tr>') + '</tbody></table></div>';
+    const board = F.POINTS ? F.POINTS.board(10) : [];
+    const excl = F.POINTS ? F.POINTS.EXCLUDED.filter(id => led.entries.some(e => e.personId === id)).length : 0;
+    const rate = '<div class="acc-panel" style="padding:4px 14px;overflow-x:auto"><table class="c-table con-evtbl" id="p17-board"><thead><tr><th>Место</th><th>Участник</th><th class="num">Баллы</th></tr></thead><tbody>' +
+      (board.length ? board.map(r => '<tr><td>' + r.rank + '</td><td>' + esc(ptsName(r.personId)) + '</td><td class="num">' + r.pts + '</td></tr>').join('') : '<tr><td colspan="3" class="cap">Рейтинг пуст: нет согласившихся с начислениями.</td></tr>') + '</tbody></table>' +
+      '<div class="cap" style="margin:8px 0">В рейтинг входят только согласившиеся; исключены дети и команда организатора (в журнале у исключённых есть начисления: ' + excl + ').</div></div>';
+    return pilotFlag('points_pilot', 'Баллы и рейтинг активности') +
+      '<div class="sec-title">Параметры баллов</div>' + paramTable(W5_PARAMS.filter(p => p[0].indexOf('points.') === 0)) +
+      '<div class="sec-title">Баллы и пределы по видам</div>' + rules +
+      '<div class="sec-title">Журнал начислений</div>' + ledger +
+      '<div class="sec-title">Защита от накруток</div>' + guard +
+      '<div class="sec-title">Рейтинг активности</div>' + rate +
+      '<div class="banner" style="margin-top:12px">' + icon('info') + '<div><div class="b-title">Правила стимулирующего мероприятия</div><div class="cap">На утверждении юриста. Призы по итогам рейтинга выдаются только по утверждённым правилам (RW-PTS-04); до утверждения участникам обещаний нет.</div></div></div>';
+  }
+  /* «Собрать стол» (W5-B): блок подключается функцией gatherBlock, если она определена ниже в файле */
+  D.register('P17', {
+    tab: null,
+    meta: {
+      title: 'P17 · Пилоты',
+      role: 'Команда организатора',
+      fr: ['RW-PTS-01', 'RW-PTS-02', 'RW-PTS-04', 'RW-MEET-13', 'RW-ADM-03'],
+      ac: ['AC-PTS-01', 'AC-MEET-13'],
+      what: [
+        'Баллы: флаг, параметры (суточный предел, порог сохранений инсайта), баллы и пределы по видам начислений, журнал начислений, лог защиты от накруток, рейтинг активности.',
+        '«Собрать стол»: флаг, параметры (минимум подтверждений, число приглашённых, бронь за N минут до начала), список столов и их состояния.',
+        'Заглушка про правила стимулирующего мероприятия: на утверждении юриста.'
+      ],
+      rules: [
+        'Выключенный флаг убирает функцию из интерфейса участника целиком; журнал при выключенном флаге не пишется.',
+        'Изменение параметра или флага подтверждается нажатием кнопки в листе и записывается в журнал со значениями до и после.',
+        'В рейтинге только согласившиеся участники; дети и команда организатора исключены.'
+      ],
+      depends: ['D-32', 'D-34', 'D-68', 'D-81', 'RW-LEG-07']
+    },
+    html() {
+      if (F.POINTS && F.logic.flags.get('points_pilot')) { F.POINTS.seed(); }
+      const main = '<div class="sec-title" style="margin-top:0">Баллы (пилот, D-68)</div>' + pointsBlock() +
+        (typeof gatherBlock === 'function' ? gatherBlock() : '');
+      const right = '<div class="sec-title" style="margin-top:0">Как это работает</div>' +
+        '<div class="cap">Оба пилота выключены по умолчанию (D-68, D-81). Включение действует сразу, без перезагрузки: участник получает значок баланса, экраны баллов и кнопку «Собрать стол».</div>' +
+        '<div class="banner" style="margin-top:12px">' + icon('lock') + '<div class="cap">Баллы не имеют денежной стоимости и не переводятся; слово «карма» в интерфейсе не используется.</div></div>';
+      return consoleShell('P17', 'Пилоты', 'баллы и «Собрать стол»: флаги, параметры, журналы', main, right);
+    }
+  });
+  D.action('p17-rule-edit', el => {
+    const k = el.dataset.arg, rule = F.logic.params.get('points.rules')[k];
+    if (!rule) { return; }
+    dialog('Баллы и предел вида',
+      '<div class="con-sheet-lead"><b>' + esc(ptsKind(k)) + '</b></div><div class="cap">points.rules.' + esc(k) + ' · сейчас ' + rule.pts + ' баллов, предел ' + rule.cap + ' в сутки</div>' +
+      '<div class="field" style="margin-top:10px"><label class="cap" for="p17-pts">Баллов за событие (1–100)</label><input class="input" id="p17-pts" type="text" inputmode="numeric" value="' + rule.pts + '"><div class="u4-err" id="p17-pts-err"></div></div>' +
+      '<div class="field" style="margin-top:10px"><label class="cap" for="p17-cap">Предел вида в сутки (от числа баллов до общего предела)</label><input class="input" id="p17-cap" type="text" inputmode="numeric" value="' + rule.cap + '"><div class="u4-err" id="p17-cap-err"></div></div>' +
+      '<div class="con-sheet-note">Изменение запишется в журнал со значениями до и после.</div>', 'Сохранить', 'p17-rule-save', k);
+  });
+  D.action('p17-rule-save', el => {
+    const k = el.dataset.arg, rules = F.logic.params.get('points.rules'), cur = rules[k];
+    if (!cur) { return; }
+    const num = id => { const raw = val(id).replace(',', '.'); const n = Number(raw); return raw !== '' && isFinite(n) && Math.floor(n) === n ? n : NaN; };
+    const pts = num('p17-pts'), cap = num('p17-cap'), dayCap = F.logic.params.get('points.day_cap');
+    let bad = false;
+    if (!(pts >= 1 && pts <= 100)) { setErr('p17-pts', 'Введите целое число от 1 до 100'); bad = true; }
+    if (!(cap >= (pts >= 1 ? pts : 1) && cap <= dayCap)) { setErr('p17-cap', 'Предел: от ' + (pts >= 1 ? pts : 1) + ' до ' + dayCap); bad = true; }
+    if (bad) { return; }
+    rules[k] = { pts: pts, cap: cap };
+    F.logic.params.set('points.rules', rules);
+    audit('Администратор', 'Баллы: «' + ptsKind(k) + '»', 'points.rules.' + k, cur.pts + ' баллов, предел ' + cur.cap, pts + ' баллов, предел ' + cap);
+    D.closeSheet(); rerender(); D.toast('Сохранено: ' + pts + ' баллов, предел ' + cap + ' в сутки');
+  });
+  /* ---------- P17: блок «Собрать стол» (W5-B): флаг, параметры, столы, доменные события table.* ---------- */
+  function gatherBlock() {
+    const GT = F.GATHER, on = F.logic.flags.get('gather_table');
+    const list = (F.S4.meet.gathers || []).slice().sort((a, b) => b.createdAt - a.createdAt);
+    const ST = { open: 'ждём ответы', booked: 'забронирован', expired: 'не состоялся', cancelled: 'отменён' };
+    const rows = list.length ? list.map(g => {
+      const acc = g.invitees.filter(id => g.responses[id] === 'accepted').length, w = g.start != null ? g.start : (g.windows[0] || {}).start;
+      return '<tr data-gather="' + esc(g.id) + '"><td>' + esc(g.id) + '</td><td>' + esc(GT.personName(g.initiatorId)) + '</td><td>' + esc(GT.taskName(g.task)) + '<div class="kbc-ref">' + esc(GT.zoneName(g.zone)) + '</div></td>' +
+        '<td class="cap">' + esc(w != null ? ptsWhen(w) : '—') + '</td><td>' + esc(ST[g.state] || g.state) + (g.failReason ? '<div class="kbc-ref">' + esc(g.failReason) + '</div>' : '') + '</td><td class="num">' + acc + ' из ' + g.invitees.length + '</td></tr>';
+    }).join('') : '<tr><td colspan="6" class="cap">Столов нет' + (on ? '.' : ': флаг выключен, функция участникам не видна.') + '</td></tr>';
+    const tbl = '<div class="acc-panel" style="padding:4px 14px;overflow-x:auto"><table class="c-table con-evtbl" id="p17-gathers"><thead><tr><th>Стол</th><th>Организатор</th><th>Тема и зона</th><th>Время</th><th>Состояние</th><th class="num">Подтвердили</th></tr></thead><tbody>' + rows + '</tbody></table></div>';
+    const ev = GT ? GT.events() : [];
+    const cnt = {}; ev.forEach(e => { cnt[e.type] = (cnt[e.type] || 0) + 1; });
+    const EVN = { 'table.created': 'создан', 'table.gathered': 'собран (бронь стола)', 'table.cancelled': 'отменён', 'table.rescheduled': 'перенесён' };
+    const evt = '<div class="acc-panel" style="padding:4px 14px;overflow-x:auto"><div class="cap" style="margin:8px 0 4px">События домена встреч (в продукте уходят в журнал исходящих событий); словарь аналитики DEV-07 событий столов не содержит.</div>' +
+      '<table class="c-table con-evtbl" id="p17-gevents"><thead><tr><th>Событие</th><th class="num">Сколько</th></tr></thead><tbody>' +
+      (Object.keys(EVN).map(k => '<tr><td>' + esc(EVN[k]) + '<div class="kbc-ref">' + k + '</div></td><td class="num">' + (cnt[k] || 0) + '</td></tr>').join('')) + '</tbody></table></div>';
+    return '<div class="sec-title" style="margin-top:22px">«Собрать стол» (пилот, D-81)</div>' + pilotFlag('gather_table', '«Собрать стол»') +
+      '<div class="sec-title">Параметры стола</div>' + paramTable(W5_PARAMS.filter(p => p[0].indexOf('gather.') === 0)) +
+      '<div class="sec-title">Столы</div>' + tbl + '<div class="sec-title">События</div>' + evt;
+  }
 })();

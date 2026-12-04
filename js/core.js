@@ -117,7 +117,8 @@
       : isRoot
         ? '<button class="icon-btn" data-act="menu-open" aria-label="Меню">' + icon('menu') + '</button>'
         : '<span class="appbar-gap"></span>';
-    const rightIcons = (o.right || '') +
+    const ptsBadge = (CURRENT === 'B1' && window.FIX && window.FIX.POINTS) ? window.FIX.POINTS.badge() : '';
+    const rightIcons = (o.right || '') + ptsBadge +
       (isRoot ? '<button class="icon-btn" data-go="E1" aria-label="Карта">' + icon('map') + '</button>' : '') +
       (o.noBell ? '' : '<button class="icon-btn" data-go="B3" aria-label="Уведомления">' + icon('bell') + '</button>') +
       '<button class="icon-btn" data-go="L0" aria-label="Кабинет">' + icon('user') + '</button>';
@@ -334,13 +335,21 @@
       ['P4', 'Дашборд', 1, 0], ['P5', 'Параметры', 2, 0], ['P6', 'Синхронизация программы', 2, 0],
       ['P7', 'Оценки спикеров', 2, 0], ['P8', 'План-факт путей', 2, 0], ['P9', 'Модерация: лента, интро, чаты', 1, 0],
       ['P10', 'ИИ: режимы, лимиты, бюджет', 2, 0], ['P11', 'Словари', 2, 0], ['P12', 'Снимок панели', 2, 0], ['P13', 'Обращения', 2, 0],
-      ['P14', 'База знаний', 2, 0], ['P15', 'Флаги функций', 2, 0]] }
+      ['P14', 'База знаний', 2, 0], ['P15', 'Флаги функций', 2, 0], ['P16', 'События (демо)', 2, 0], ['P17', 'Пилоты (консоль)', 2, 0]] },
+    /* экраны пилотов (волна 5): пятый элемент — флаг функции; без включённого флага экрана нет ни в каталоге, ни в счётчике, ни по ссылке */
+    { id: 'Q', name: 'Пилоты за флагами', items: [
+      ['Q1', 'Как начисляются баллы', 2, 0, 'points_pilot'], ['Q2', 'Рейтинг активности', 2, 0, 'points_pilot'], ['Q3', 'Мерч-шоп', 2, 0, 'points_pilot'],
+      ['Q4', 'Собрать стол', 2, 0, 'gather_table'], ['Q5', 'Карточка стола', 2, 0, 'gather_table']] }
   ];
 
   const ALL_SCREENS = [];
-  BLOCKS.forEach(b => b.items.forEach(([id, title, level, phaseA]) =>
-    ALL_SCREENS.push({ id, title, block: b.id, blockName: b.name, level, phaseA: !!phaseA })));
+  BLOCKS.forEach(b => b.items.forEach(([id, title, level, phaseA, flag]) =>
+    ALL_SCREENS.push({ id, title, block: b.id, blockName: b.name, level, phaseA: !!phaseA, flag: flag || null })));
   const screenInfo = id => ALL_SCREENS.find(s => s.id === id);
+  /* экраны за флагами функций (волна 5): выключенный флаг скрывает экран из каталога, счётчика и маршрутов */
+  const flagOn = f => !!(window.FIX && window.FIX.flag && window.FIX.flag(f));
+  const gated = s => !!(s && s.flag && !flagOn(s.flag));
+  const visibleScreens = () => ALL_SCREENS.filter(s => !gated(s));
   const phaseACount = ALL_SCREENS.filter(s => s.phaseA).length;
 
   /* ---------- реестр реализаций ---------- */
@@ -418,7 +427,7 @@
    ['C', 'Программа'], ['D', 'Программа'], ['E', 'Карта'], ['F', 'Участники'],
    ['G', 'Участники'], ['H', 'КипяТОЛК'], ['K', 'КипяТОЛК'], ['I', 'КипяТОЛК'],
    ['J', 'КипяТОЛК'], ['R', 'Лента'], ['L', 'Кабинет'], ['M', 'Кабинет'],
-   ['O', 'Консоль и допуск'], ['P', 'Консоль и допуск']].forEach(p => {
+   ['O', 'Консоль и допуск'], ['P', 'Консоль и допуск'], ['Q', 'Кабинет']].forEach(p => {
     BLOCKS.forEach(b => { if (b.id === p[0]) b.section = p[1]; });
   });
 
@@ -452,8 +461,10 @@
       if (!blocks.length) return;
       html += '<div class="sb-sec"><div class="sb-sec-name">' + esc(sec) + '</div>';
       blocks.forEach(b => {
+        const shown = b.items.filter(it => !it[4] || flagOn(it[4]));
+        if (!shown.length) return;
         html += '<div class="sb-sub">' + esc(b.name) + '</div>';
-        b.items.forEach(([id, title, level, phaseA]) => {
+        shown.forEach(([id, title, level, phaseA]) => {
           const on = id === currentId;
           const soon = !RENDERERS[id];
           html += '<div class="sb-item' + (on ? ' on' : '') + (soon ? ' soon' : '') + '">' +
@@ -467,8 +478,9 @@
       });
       html += '</div>';
     });
-    const impl = ALL_SCREENS.filter(s => RENDERERS[s.id]).length;
-    html += '<div class="sb-count">экранов: ' + impl + ' / ' + ALL_SCREENS.length + '</div>';
+    const vis = visibleScreens();
+    const impl = vis.filter(s => RENDERERS[s.id]).length;
+    html += '<div class="sb-count">экранов: ' + impl + ' / ' + vis.length + '</div>';
     return html;
   }
 
@@ -529,6 +541,7 @@
     const param = m && m[2] ? m[2] : null;
     if (id === 'B2') { location.hash = '#/R1' + (param ? '/' + param : ''); return; }
     if (!screenInfo(id)) { location.hash = '#/A1'; return; }
+    if (gated(screenInfo(id))) { location.hash = '#/B1'; return; }
     CURRENT = id;
     const R = RENDERERS[id];
     let htmlStr, meta;
@@ -579,7 +592,7 @@
       '<header class="topbar">' +
       '<div class="tb-left"><span class="tb-logo" aria-hidden="true"></span><span class="tb-title">Демо экранов · Атланты Сити. Зима 2027</span></div>' +
       '<div class="tb-right">' +
-      '<span class="tb-count">экранов: ' + ALL_SCREENS.filter(s => RENDERERS[s.id]).length + ' / ' + ALL_SCREENS.length + '</span>' +
+      '<span class="tb-count">экранов: ' + visibleScreens().filter(s => RENDERERS[s.id]).length + ' / ' + visibleScreens().length + '</span>' +
       '<button class="btn btn-ghost tb-demo" disabled title="Все данные в демо вымышленные">Демонстрационные данные</button>' +
       '<button class="theme-btn" data-act="theme-toggle" aria-label="Переключить тему" aria-pressed="' + (th === 'winter') + '">' +
       '<span class="theme-ic-sun"' + (th === 'winter' ? ' style="display:none"' : '') + '>' + icon('sun') + '</span>' +
